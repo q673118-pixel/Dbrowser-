@@ -76,6 +76,18 @@ class BrowserStorage(context: Context) {
         prefs.edit().putString("search_engine", template).apply()
     }
 
+    fun sitePermissionDecision(origin: String, resource: String): Boolean? {
+        val data = try { JSONObject(prefs.getString("site_permissions", "{}")) } catch (_: Exception) { JSONObject() }
+        val key = "$origin|$resource"
+        return if (data.has(key)) data.optBoolean(key) else null
+    }
+
+    fun saveSitePermissionDecision(origin: String, resource: String, allowed: Boolean) {
+        val data = try { JSONObject(prefs.getString("site_permissions", "{}")) } catch (_: Exception) { JSONObject() }
+        data.put("$origin|$resource", allowed)
+        prefs.edit().putString("site_permissions", data.toString()).apply()
+    }
+
     fun clearHistory() {
         prefs.edit().remove("history").apply()
     }
