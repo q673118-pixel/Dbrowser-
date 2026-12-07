@@ -645,7 +645,7 @@ fun BrowserScreen(onThemeModeChange: (String) -> Unit) {
                             Column(Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
                                 Text(download.title, maxLines = 2, fontWeight = FontWeight.Medium)
                                 Text(
-                                    download.progress?.let { "\${download.status} · \$it%" } ?: download.status,
+                                    download.progress?.let { "${download.status} · $it%" } ?: download.status,
                                     fontSize = 12.sp,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
