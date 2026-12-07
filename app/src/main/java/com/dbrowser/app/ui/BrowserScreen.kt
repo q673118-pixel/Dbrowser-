@@ -583,6 +583,9 @@ fun BrowserScreen(onThemeModeChange: (String) -> Unit) {
         tabDropletScale.snapTo(0.88f)
         tabDropletScale.animateTo(1.08f, spring(dampingRatio = 0.56f, stiffness = 520f))
         tabDropletScale.animateTo(1f, spring(dampingRatio = 0.76f, stiffness = 680f))
+    }
+
+    LaunchedEffect(activeTab.id) {
         activeTab.lastAccessedAt = System.currentTimeMillis()
         webViews.forEach { (id, view) ->
             if (id == activeTab.id) view.onResume() else view.onPause()
@@ -672,8 +675,14 @@ fun BrowserScreen(onThemeModeChange: (String) -> Unit) {
                 Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 14.dp)
-                    .clip(RoundedCornerShape(22.dp))
-                    .background(MaterialTheme.colorScheme.surfaceVariant)
+                    .browserGlass(
+                        backdrop = pageBackdrop,
+                        enabled = glassEnabled,
+                        shape = RoundedCornerShape(22.dp),
+                        tint = MaterialTheme.colorScheme.surface,
+                        outline = MaterialTheme.colorScheme.outline.copy(alpha = 0.22f),
+                        backdropScale = glassScale
+                    )
                     .padding(start = 14.dp, end = 6.dp, top = 5.dp, bottom = 5.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
