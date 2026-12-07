@@ -292,6 +292,7 @@ fun BrowserScreen(onThemeModeChange: (String) -> Unit) {
                 settings.setSupportMultipleWindows(false)
                 settings.mediaPlaybackRequiresUserGesture = true
                 settings.safeBrowsingEnabled = true
+                settings.setGeolocationEnabled(true)
                 setOnScrollChangeListener { _, _, _, _, _ ->
                     if (glassEnabledState) {
                         pageBackdrop.paused = true
@@ -619,7 +620,11 @@ fun BrowserScreen(onThemeModeChange: (String) -> Unit) {
             pendingGeoCallback?.invoke(pendingGeoOrigin, false, false)
             pendingGeoCallback = null
             val hadPrivateTabs = tabs.any { it.isPrivate }
-            webViews.values.forEach { it.stopLoading(); it.destroy() }
+            webViews.values.forEach { view ->
+                view.stopLoading()
+                (view.parent as? ViewGroup)?.removeView(view)
+                view.destroy()
+            }
             webViews.clear()
             if (hadPrivateTabs) PrivateBrowsing.clearSession { }
         }
@@ -851,7 +856,11 @@ fun BrowserScreen(onThemeModeChange: (String) -> Unit) {
                                     color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
                             IconButton(onClick = {
-                                webViews.remove(tab.id)?.let { it.stopLoading(); it.destroy() }
+                                webViews.remove(tab.id)?.let { view ->
+                                    view.stopLoading()
+                                    (view.parent as? ViewGroup)?.removeView(view)
+                                    view.destroy()
+                                }
                                 tabs.remove(tab)
                                 if (tabs.isEmpty()) tabs.add(BrowserTab())
                                 if (activeId == tab.id) activeId = tabs.first().id
@@ -948,6 +957,7 @@ fun BrowserScreen(onThemeModeChange: (String) -> Unit) {
                 TextButton(onClick = {
                     storage.clearHistory()
                     history.clear()
+                    webViews.values.forEach { it.clearHistory() }
                 }) { Text("Очистить") }
             },
             dismissButton = { TextButton(onClick = { showHistory = false }) { Text("Закрыть") } }
