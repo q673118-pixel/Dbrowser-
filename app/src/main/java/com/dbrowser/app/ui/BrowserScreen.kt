@@ -197,7 +197,8 @@ fun BrowserScreen(onThemeModeChange: (String) -> Unit) {
                 webViewClient = object : WebViewClient() {
                     override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
                         val scheme = request.url.scheme?.lowercase()
-                        return scheme != "https" && scheme != "http" && scheme != "about"
+                        return scheme != "https" && scheme != "http" &&
+                            !(scheme == "about" && request.url.toString() == "about:blank")
                     }
 
                     override fun onReceivedSslError(
@@ -216,6 +217,7 @@ fun BrowserScreen(onThemeModeChange: (String) -> Unit) {
                         tab.loading = false
                         tab.title = "Страница аварийно завершилась"
                         tab.url = HOME_URL
+                        (view.parent as? ViewGroup)?.removeView(view)
                         view.destroy()
                         return true
                     }
@@ -233,7 +235,7 @@ fun BrowserScreen(onThemeModeChange: (String) -> Unit) {
                         tab.progress = 100
                         if (!url.isNullOrBlank()) tab.url = url
                         tab.title = view.title?.takeIf { it.isNotBlank() } ?: tab.url
-                        if (!tab.isPrivate) {
+                        if (!tab.isPrivate && (tab.url.startsWith("https://") || tab.url.startsWith("http://"))) {
                             storage.recordVisit(tab.title, tab.url)
                             history.removeAll { it.url == tab.url }
                             history.add(0, HistoryEntry(tab.title, tab.url, System.currentTimeMillis()))
