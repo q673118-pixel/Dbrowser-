@@ -16,6 +16,7 @@ import android.webkit.WebResourceRequest
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.webkit.PermissionRequest
+import android.webkit.GeolocationPermissions
 import android.webkit.ValueCallback
 import android.webkit.URLUtil
 import android.widget.Toast
@@ -159,6 +160,10 @@ fun BrowserScreen(onThemeModeChange: (String) -> Unit) {
     var pendingPermissionIsPrivate by remember { mutableStateOf(false) }
     var pendingPermissionResources by remember { mutableStateOf(emptyArray<String>()) }
     var fileChooserCallback by remember { mutableStateOf<ValueCallback<Array<Uri>>?>(null) }
+    var showGeoPermission by remember { mutableStateOf(false) }
+    var pendingGeoCallback by remember { mutableStateOf<GeolocationPermissions.Callback?>(null) }
+    var pendingGeoOrigin by remember { mutableStateOf("") }
+    var pendingGeoIsPrivate by remember { mutableStateOf(false) }
     val downloads = remember { mutableStateListOf<BrowserDownload>() }
     var searchEngine by remember { mutableStateOf(storage.loadSearchEngine()) }
     var themeMode by remember { mutableStateOf(storage.loadThemeMode()) }
@@ -213,6 +218,37 @@ fun BrowserScreen(onThemeModeChange: (String) -> Unit) {
             showSitePermission = false
         } else {
             sitePermissionLauncher.launch(missing.toTypedArray())
+        }
+    }
+
+    val locationPermissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestMultiplePermissions()
+    ) { grants ->
+        val granted = grants.values.any { it }
+        pendingGeoCallback?.invoke(pendingGeoOrigin, granted, false)
+        pendingGeoCallback = null
+        pendingGeoOrigin = ""
+        pendingGeoIsPrivate = false
+        showGeoPermission = false
+    }
+
+    fun requestGeoRuntimePermission() {
+        val hasLocationPermission =
+            ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED ||
+                ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
+        if (hasLocationPermission) {
+            pendingGeoCallback?.invoke(pendingGeoOrigin, true, false)
+            pendingGeoCallback = null
+            pendingGeoOrigin = ""
+            pendingGeoIsPrivate = false
+            showGeoPermission = false
+        } else {
+            locationPermissionLauncher.launch(
+                arrayOf(
+                    Manifest.permission.ACCESS_COARSE_LOCATION,
+                    Manifest.permission.ACCESS_FINE_LOCATION
+                )
+            )
         }
     }
 
@@ -329,6 +365,21 @@ fun BrowserScreen(onThemeModeChange: (String) -> Unit) {
                             .toTypedArray()
                         filePickerLauncher.launch(if (acceptedTypes.isEmpty()) arrayOf("*/*") else acceptedTypes)
                         return true
+                    }
+
+                    override fun onGeolocationPermissionsShowPrompt(
+                        origin: String,
+                        callback: GeolocationPermissions.Callback
+                    ) {
+                        val decision = if (tab.isPrivate) null else storage.sitePermissionDecision(origin, "GEOLOCATION")
+                        if (decision == false) {
+                            callback.invoke(origin, false, false)
+                            return
+                        }
+                        pendingGeoCallback = callback
+                        pendingGeoOrigin = origin
+                        pendingGeoIsPrivate = tab.isPrivate
+                        if (decision == true) requestGeoRuntimePermission() else showGeoPermission = true
                     }
 
                     override fun onPermissionRequest(request: PermissionRequest) {
@@ -521,6 +572,8 @@ fun BrowserScreen(onThemeModeChange: (String) -> Unit) {
             pendingSitePermission?.let { request -> runCatching { request.deny() } }
             fileChooserCallback?.onReceiveValue(null)
             fileChooserCallback = null
+            pendingGeoCallback?.invoke(pendingGeoOrigin, false, false)
+            pendingGeoCallback = null
             val hadPrivateTabs = tabs.any { it.isPrivate }
             webViews.values.forEach { it.stopLoading(); it.destroy() }
             webViews.clear()
@@ -873,6 +926,38 @@ fun BrowserScreen(onThemeModeChange: (String) -> Unit) {
         )
     }
 
+
+
+    if (showGeoPermission) {
+        AlertDialog(
+            onDismissRequest = {
+                if (!pendingGeoIsPrivate) storage.saveSitePermissionDecision(pendingGeoOrigin, "GEOLOCATION", false)
+                pendingGeoCallback?.invoke(pendingGeoOrigin, false, false)
+                pendingGeoCallback = null
+                pendingGeoOrigin = ""
+                pendingGeoIsPrivate = false
+                showGeoPermission = false
+            },
+            title = { Text("Запрос геолокации") },
+            text = { Text("$pendingGeoOrigin запрашивает доступ к местоположению. Android отдельно запросит системное разрешение.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    if (!pendingGeoIsPrivate) storage.saveSitePermissionDecision(pendingGeoOrigin, "GEOLOCATION", true)
+                    requestGeoRuntimePermission()
+                }) { Text("Разрешить") }
+            },
+            dismissButton = {
+                TextButton(onClick = {
+                    if (!pendingGeoIsPrivate) storage.saveSitePermissionDecision(pendingGeoOrigin, "GEOLOCATION", false)
+                    pendingGeoCallback?.invoke(pendingGeoOrigin, false, false)
+                    pendingGeoCallback = null
+                    pendingGeoOrigin = ""
+                    pendingGeoIsPrivate = false
+                    showGeoPermission = false
+                }) { Text("Запретить") }
+            }
+        )
+    }
 
     if (showSitePermission) {
         val resourceLabels = buildList {
