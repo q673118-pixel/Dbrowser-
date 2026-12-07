@@ -26,6 +26,17 @@ class UrlResolverTest {
         )
     }
 
+    @Test fun supportsCustomSearchEngineTemplate() {
+        assertEquals(
+            "https://duckduckgo.com/?q=hello+browser",
+            UrlResolver.resolve("hello browser", "https://duckduckgo.com/?q=")
+        )
+    }
+
+    @Test fun addsHttpsToLocalhost() {
+        assertEquals("https://localhost:8080", UrlResolver.resolve("localhost:8080"))
+    }
+
     @Test fun emptyInputIsBlank() {
         assertEquals("about:blank", UrlResolver.resolve("  "))
     }
