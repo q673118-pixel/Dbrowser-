@@ -257,7 +257,8 @@ fun BrowserScreen(onThemeModeChange: (String) -> Unit) {
                     }
                 }
                 tab.savedWebViewState?.let { state ->
-                    if (restoreState(state) != null) tab.savedWebViewState = null
+                    restoreState(state)
+                    tab.savedWebViewState = null
                 }
             }
         }
