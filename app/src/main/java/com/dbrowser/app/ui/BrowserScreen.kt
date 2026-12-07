@@ -1,12 +1,18 @@
 package com.dbrowser.app.ui
 
 import android.annotation.SuppressLint
+import android.app.DownloadManager
+import android.content.Context
+import android.net.Uri
+import android.os.Environment
 import android.graphics.Bitmap
 import android.view.ViewGroup
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import android.webkit.URLUtil
+import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
@@ -39,6 +45,7 @@ import androidx.compose.material.icons.filled.ArrowForward
 import androidx.compose.material.icons.filled.BookmarkBorder
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Refresh
@@ -78,6 +85,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import com.dbrowser.app.navigation.UrlResolver
+import com.dbrowser.app.data.BrowserStorage
+import com.dbrowser.app.data.HistoryEntry
+import com.dbrowser.app.data.SavedPage
 import java.util.concurrent.atomic.AtomicLong
 
 private const val HOME_URL = "about:blank"
@@ -104,7 +114,10 @@ fun BrowserScreen() {
     var showTabs by remember { mutableStateOf(false) }
     var showMenu by remember { mutableStateOf(false) }
     var showBookmarks by remember { mutableStateOf(false) }
-    val bookmarks = remember { mutableStateListOf<Pair<String, String>>() }
+    var showHistory by remember { mutableStateOf(false) }
+    val storage = remember { BrowserStorage(context) }
+    val bookmarks = remember { mutableStateListOf<SavedPage>().apply { addAll(storage.loadBookmarks()) } }
+    val history = remember { mutableStateListOf<HistoryEntry>().apply { addAll(storage.loadHistory()) } }
     val activeTab = tabs.firstOrNull { it.id.toInt() == activeId } ?: tabs.first()
 
     val webViews = remember { mutableMapOf<Long, WebView>() }
@@ -124,6 +137,27 @@ fun BrowserScreen() {
                 settings.allowContentAccess = false
                 settings.setSupportMultipleWindows(false)
                 settings.mediaPlaybackRequiresUserGesture = true
+                settings.safeBrowsingEnabled = true
+                settings.builtInZoomControls = true
+                settings.displayZoomControls = false
+                setDownloadListener { url, userAgent, contentDisposition, mimeType ->
+                    try {
+                        val fileName = URLUtil.guessFileName(url, contentDisposition, mimeType)
+                        val request = DownloadManager.Request(Uri.parse(url)).apply {
+                            setMimeType(mimeType)
+                            if (!userAgent.isNullOrBlank()) addRequestHeader("User-Agent", userAgent)
+                            setTitle(fileName)
+                            setDescription("Загрузка через Dbrowser")
+                            setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
+                            setDestinationInExternalFilesDir(context, Environment.DIRECTORY_DOWNLOADS, fileName)
+                        }
+                        val manager = context.getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
+                        manager.enqueue(request)
+                        Toast.makeText(context, "Загрузка добавлена", Toast.LENGTH_SHORT).show()
+                    } catch (_: Exception) {
+                        Toast.makeText(context, "Не удалось начать загрузку", Toast.LENGTH_SHORT).show()
+                    }
+                }
                 webViewClient = object : WebViewClient() {
                     override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
                         val scheme = request.url.scheme?.lowercase()
@@ -143,6 +177,10 @@ fun BrowserScreen() {
                         tab.progress = 100
                         if (!url.isNullOrBlank()) tab.url = url
                         tab.title = view.title?.takeIf { it.isNotBlank() } ?: tab.url
+                        storage.recordVisit(tab.title, tab.url)
+                        history.removeAll { it.url == tab.url }
+                        history.add(0, HistoryEntry(tab.title, tab.url, System.currentTimeMillis()))
+                        if (history.size > 500) history.removeAt(history.lastIndex)
                         tab.canGoBack = view.canGoBack()
                         tab.canGoForward = view.canGoForward()
                     }
@@ -213,6 +251,9 @@ fun BrowserScreen() {
                         color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
                     Text("Пространство для интернета", fontSize = 12.sp,
                         color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                IconButton(onClick = { showHistory = true }) {
+                    Icon(Icons.Default.History, contentDescription = "История")
                 }
                 IconButton(onClick = { showBookmarks = true }) {
                     Icon(Icons.Default.BookmarkBorder, contentDescription = "Закладки")
@@ -371,20 +412,62 @@ fun BrowserScreen() {
             text = {
                 if (bookmarks.isEmpty()) Text("Здесь пока нет сохранённых страниц.")
                 else LazyColumn {
-                    items(bookmarks) { item ->
-                        Text(item.first, Modifier.fillMaxWidth().clickable {
-                            navigate(item.second); showBookmarks = false
+                    items(bookmarks, key = { it.url }) { item ->
+                        Text(item.title, Modifier.fillMaxWidth().clickable {
+                            navigate(item.url); showBookmarks = false
                         }.padding(vertical = 10.dp))
                     }
                 }
             },
             confirmButton = {
                 TextButton(onClick = {
-                    if (activeTab.url.startsWith("http")) bookmarks.add(activeTab.title to activeTab.url)
+                    if (activeTab.url.startsWith("http")) {
+                        val page = SavedPage(activeTab.title, activeTab.url)
+                        if (bookmarks.none { it.url == page.url }) {
+                            storage.saveBookmark(page)
+                            bookmarks.add(page)
+                        }
+                    }
                     showBookmarks = false
                 }) { Text("Добавить текущую") }
             },
             dismissButton = { TextButton(onClick = { showBookmarks = false }) { Text("Закрыть") } }
+        )
+    }
+
+
+    if (showHistory) {
+        AlertDialog(
+            onDismissRequest = { showHistory = false },
+            title = { Text("История") },
+            text = {
+                if (history.isEmpty()) {
+                    Text("История пока пуста.")
+                } else {
+                    LazyColumn {
+                        items(history, key = { it.url }) { item ->
+                            Column(
+                                Modifier.fillMaxWidth().clickable {
+                                    navigate(item.url)
+                                    showHistory = false
+                                }.padding(vertical = 9.dp)
+                            ) {
+                                Text(item.title, maxLines = 1, fontWeight = FontWeight.Medium)
+                                Text(item.url, maxLines = 1, fontSize = 11.sp,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                            Divider(color = MaterialTheme.colorScheme.outline.copy(alpha = .2f))
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    storage.clearHistory()
+                    history.clear()
+                }) { Text("Очистить") }
+            },
+            dismissButton = { TextButton(onClick = { showHistory = false }) { Text("Закрыть") } }
         )
     }
 
