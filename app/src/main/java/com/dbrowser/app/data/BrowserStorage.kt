@@ -57,6 +57,12 @@ class BrowserStorage(context: Context) {
         prefs.edit().putString("open_tabs", next.toString()).apply()
     }
 
+    fun loadUiStyle(): String = prefs.getString("ui_style", "material_you") ?: "material_you"
+
+    fun saveUiStyle(style: String) {
+        prefs.edit().putString("ui_style", style).apply()
+    }
+
     fun loadThemeMode(): String = prefs.getString("theme_mode", "system") ?: "system"
 
     fun saveThemeMode(mode: String) {
