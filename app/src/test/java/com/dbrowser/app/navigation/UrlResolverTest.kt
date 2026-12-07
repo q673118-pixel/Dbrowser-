@@ -37,6 +37,17 @@ class UrlResolverTest {
         assertEquals("https://localhost:8080", UrlResolver.resolve("localhost:8080"))
     }
 
+    @Test fun rejectsIntentAndDataSchemesAsSearchText() {
+        assertEquals(
+            "https://www.google.com/search?q=intent%3A%23Intent%3B",
+            UrlResolver.resolve("intent:#Intent;")
+        )
+        assertEquals(
+            "https://www.google.com/search?q=data%3Atext%2Fhtml%2Ctest",
+            UrlResolver.resolve("data:text/html,test")
+        )
+    }
+
     @Test fun emptyInputIsBlank() {
         assertEquals("about:blank", UrlResolver.resolve("  "))
     }
