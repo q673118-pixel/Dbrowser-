@@ -138,6 +138,8 @@ fun BrowserScreen(onThemeModeChange: (String) -> Unit) {
     var address by remember { mutableStateOf("") }
     var showTabs by remember { mutableStateOf(false) }
     var showMenu by remember { mutableStateOf(false) }
+    var showFind by remember { mutableStateOf(false) }
+    var findQuery by remember { mutableStateOf("") }
     var showSettings by remember { mutableStateOf(false) }
     var showBookmarks by remember { mutableStateOf(false) }
     var showHistory by remember { mutableStateOf(false) }
@@ -379,7 +381,51 @@ fun BrowserScreen(onThemeModeChange: (String) -> Unit) {
     }
 
     LaunchedEffect(showDownloads) {
-        if (showDownloads) {
+    
+    if (showFind) {
+        AlertDialog(
+            onDismissRequest = {
+                webViews[activeTab.id]?.clearMatches()
+                showFind = false
+            },
+            title = { Text("Найти на странице") },
+            text = {
+                BasicTextField(
+                    value = findQuery,
+                    onValueChange = {
+                        findQuery = it
+                        if (it.isNotEmpty()) webViews[activeTab.id]?.findAllAsync(it)
+                        else webViews[activeTab.id]?.clearMatches()
+                    },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
+                    textStyle = TextStyle(color = MaterialTheme.colorScheme.onSurface, fontSize = 16.sp),
+                    decorationBox = { inner ->
+                        if (findQuery.isEmpty()) Text("Введите текст", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        inner()
+                    }
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = { webViews[activeTab.id]?.findNext(true) }, enabled = findQuery.isNotEmpty()) {
+                    Text("Далее")
+                }
+            },
+            dismissButton = {
+                Row {
+                    TextButton(onClick = { webViews[activeTab.id]?.findNext(false) }, enabled = findQuery.isNotEmpty()) {
+                        Text("Назад")
+                    }
+                    TextButton(onClick = {
+                        webViews[activeTab.id]?.clearMatches()
+                        showFind = false
+                    }) { Text("Готово") }
+                }
+            }
+        )
+    }
+
+    if (showDownloads) {
             while (true) {
                 refreshDownloads()
                 delay(1200)
@@ -685,6 +731,41 @@ fun BrowserScreen(onThemeModeChange: (String) -> Unit) {
                         },
                         modifier = Modifier.fillMaxWidth()
                     ) { Text("Новая приватная вкладка") }
+                    TextButton(
+                        onClick = {
+                            showMenu = false
+                            findQuery = ""
+                            showFind = true
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                        enabled = activeTab.url != HOME_URL
+                    ) { Text("Найти на странице") }
+                    TextButton(
+                        onClick = {
+                            showMenu = false
+                            if (activeTab.url != HOME_URL) {
+                                val share = Intent(Intent.ACTION_SEND).apply {
+                                    type = "text/plain"
+                                    putExtra(Intent.EXTRA_TEXT, activeTab.url)
+                                }
+                                context.startActivity(Intent.createChooser(share, "Поделиться ссылкой"))
+                            }
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                        enabled = activeTab.url != HOME_URL
+                    ) { Text("Поделиться ссылкой") }
+                    TextButton(
+                        onClick = {
+                            showMenu = false
+                            if (activeTab.url != HOME_URL) {
+                                val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+                                clipboard.setPrimaryClip(android.content.ClipData.newPlainText("URL", activeTab.url))
+                                Toast.makeText(context, "Ссылка скопирована", Toast.LENGTH_SHORT).show()
+                            }
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                        enabled = activeTab.url != HOME_URL
+                    ) { Text("Копировать ссылку") }
                 }
             },
             confirmButton = {
