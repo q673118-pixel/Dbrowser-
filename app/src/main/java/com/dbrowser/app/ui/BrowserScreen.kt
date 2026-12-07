@@ -111,7 +111,19 @@ private class BrowserTab(val isPrivate: Boolean = false) {
 fun BrowserScreen() {
     val context = LocalContext.current
     val keyboard = LocalSoftwareKeyboardController.current
-    val tabs = remember { mutableStateListOf(BrowserTab()) }
+    val storage = remember { BrowserStorage(context) }
+    val tabs = remember {
+        mutableStateListOf<BrowserTab>().apply {
+            val restored = storage.loadOpenTabs()
+            if (restored.isEmpty()) add(BrowserTab())
+            else restored.forEach { page ->
+                add(BrowserTab().apply {
+                    url = page.url
+                    title = page.title
+                })
+            }
+        }
+    }
     var activeId by remember { mutableLongStateOf(tabs.first().id) }
     var address by remember { mutableStateOf("") }
     var showTabs by remember { mutableStateOf(false) }
@@ -119,7 +131,6 @@ fun BrowserScreen() {
     var showSettings by remember { mutableStateOf(false) }
     var showBookmarks by remember { mutableStateOf(false) }
     var showHistory by remember { mutableStateOf(false) }
-    val storage = remember { BrowserStorage(context) }
     var searchEngine by remember { mutableStateOf(storage.loadSearchEngine()) }
     val bookmarks = remember { mutableStateListOf<SavedPage>().apply { addAll(storage.loadBookmarks()) } }
     val history = remember { mutableStateListOf<HistoryEntry>().apply { addAll(storage.loadHistory()) } }
@@ -265,6 +276,10 @@ fun BrowserScreen() {
         address = if (activeTab.url == HOME_URL) "" else activeTab.url
     }
 
+    LaunchedEffect(tabs.size, activeTab.url, activeTab.title) {
+        storage.saveOpenTabs(tabs.filter { !it.isPrivate }.map { SavedPage(it.title, it.url) })
+    }
+
     DisposableEffect(Unit) {
         onDispose {
             val hadPrivateTabs = tabs.any { it.isPrivate }
@@ -371,7 +386,13 @@ fun BrowserScreen() {
             } else {
                 key(activeTab.id) {
                     AndroidView(
-                        factory = { webViewFor(activeTab) },
+                        factory = {
+                            webViewFor(activeTab).also { view ->
+                                if (activeTab.url != HOME_URL && view.url != activeTab.url) {
+                                    view.loadUrl(activeTab.url)
+                                }
+                            }
+                        },
                         modifier = Modifier.weight(1f).fillMaxWidth(),
                         update = { }
                     )
