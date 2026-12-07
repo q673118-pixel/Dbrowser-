@@ -6,6 +6,7 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.os.Environment
+import android.os.Bundle
 import android.graphics.Bitmap
 import android.view.ViewGroup
 import android.webkit.WebChromeClient
@@ -103,6 +104,8 @@ private data class BrowserDownload(val id: Long, val title: String, val status: 
 
 private class BrowserTab(val isPrivate: Boolean = false) {
     val id = tabIds.getAndIncrement()
+    var lastAccessedAt: Long = System.currentTimeMillis()
+    var savedWebViewState: Bundle? = null
     var url by mutableStateOf(HOME_URL)
     var title by mutableStateOf("Новая вкладка")
     var progress by mutableIntStateOf(0)
@@ -253,6 +256,9 @@ fun BrowserScreen(onThemeModeChange: (String) -> Unit) {
                         if (!title.isNullOrBlank()) tab.title = title
                     }
                 }
+                tab.savedWebViewState?.let { state ->
+                    if (restoreState(state) != null) tab.savedWebViewState = null
+                }
             }
         }
     }
@@ -263,6 +269,7 @@ fun BrowserScreen(onThemeModeChange: (String) -> Unit) {
         activeTab.url = destination
         activeTab.title = destination
         webViewFor(activeTab).loadUrl(destination)
+        trimWebViews()
         keyboard?.hide()
     }
 
@@ -277,6 +284,10 @@ fun BrowserScreen(onThemeModeChange: (String) -> Unit) {
                 "Приватный режим не поддерживается установленным Android System WebView",
                 Toast.LENGTH_LONG
             ).show()
+            return
+        }
+        if (tabs.size >= 20) {
+            Toast.makeText(context, "Достигнут лимит в 20 вкладок", Toast.LENGTH_SHORT).show()
             return
         }
         val tab = BrowserTab(isPrivate = privateMode)
@@ -320,6 +331,20 @@ fun BrowserScreen(onThemeModeChange: (String) -> Unit) {
         downloads.addAll(items)
     }
 
+    fun trimWebViews() {
+        while (webViews.size > 3) {
+            val candidate = tabs
+                .filter { it.id != activeId && webViews.containsKey(it.id) }
+                .minByOrNull { it.lastAccessedAt } ?: return
+            val view = webViews.remove(candidate.id) ?: continue
+            val state = Bundle()
+            candidate.savedWebViewState = if (view.saveState(state) != null) state else null
+            view.stopLoading()
+            (view.parent as? ViewGroup)?.removeView(view)
+            view.destroy()
+        }
+    }
+
     BackHandler(enabled = activeTab.canGoBack || activeTab.url != HOME_URL) {
         val view = webViews[activeTab.id]
         if (view?.canGoBack() == true) {
@@ -342,6 +367,14 @@ fun BrowserScreen(onThemeModeChange: (String) -> Unit) {
 
     LaunchedEffect(activeTab.id, activeTab.url) {
         address = if (activeTab.url == HOME_URL) "" else activeTab.url
+    }
+
+    LaunchedEffect(activeTab.id) {
+        activeTab.lastAccessedAt = System.currentTimeMillis()
+        webViews.forEach { (id, view) ->
+            if (id == activeTab.id) view.onResume() else view.onPause()
+        }
+        trimWebViews()
     }
 
     LaunchedEffect(showDownloads) {
@@ -472,9 +505,11 @@ fun BrowserScreen(onThemeModeChange: (String) -> Unit) {
                     AndroidView(
                         factory = {
                             webViewFor(activeTab).also { view ->
-                                if (activeTab.url != HOME_URL && view.url != activeTab.url) {
+                                activeTab.lastAccessedAt = System.currentTimeMillis()
+                                if (activeTab.savedWebViewState == null && activeTab.url != HOME_URL && view.url != activeTab.url) {
                                     view.loadUrl(activeTab.url)
                                 }
+                                trimWebViews()
                             }
                         },
                         modifier = Modifier.weight(1f).fillMaxWidth(),
