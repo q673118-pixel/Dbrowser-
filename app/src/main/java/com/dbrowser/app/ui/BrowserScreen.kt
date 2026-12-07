@@ -1,0 +1,448 @@
+package com.dbrowser.app.ui
+
+import android.annotation.SuppressLint
+import android.graphics.Bitmap
+import android.view.ViewGroup
+import android.webkit.WebChromeClient
+import android.webkit.WebResourceRequest
+import android.webkit.WebView
+import android.webkit.WebViewClient
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ArrowBack
+import androidx.compose.material.icons.filled.ArrowForward
+import androidx.compose.material.icons.filled.BookmarkBorder
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Tab
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Divider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.viewinterop.AndroidView
+import com.dbrowser.app.navigation.UrlResolver
+import java.util.concurrent.atomic.AtomicLong
+
+private const val HOME_URL = "about:blank"
+private val tabIds = AtomicLong(1)
+
+private class BrowserTab {
+    val id = tabIds.getAndIncrement()
+    var url by mutableStateOf(HOME_URL)
+    var title by mutableStateOf("Новая вкладка")
+    var progress by mutableIntStateOf(0)
+    var loading by mutableStateOf(false)
+    var canGoBack by mutableStateOf(false)
+    var canGoForward by mutableStateOf(false)
+}
+
+@SuppressLint("SetJavaScriptEnabled")
+@Composable
+fun BrowserScreen() {
+    val context = LocalContext.current
+    val keyboard = LocalSoftwareKeyboardController.current
+    val tabs = remember { mutableStateListOf(BrowserTab().also { }) }
+    var activeId by remember { mutableIntStateOf(tabs.first().id.toInt()) }
+    var address by remember { mutableStateOf("") }
+    var showTabs by remember { mutableStateOf(false) }
+    var showMenu by remember { mutableStateOf(false) }
+    var showBookmarks by remember { mutableStateOf(false) }
+    val bookmarks = remember { mutableStateListOf<Pair<String, String>>() }
+    val activeTab = tabs.firstOrNull { it.id.toInt() == activeId } ?: tabs.first()
+
+    val webViews = remember { mutableMapOf<Long, WebView>() }
+
+    fun webViewFor(tab: BrowserTab): WebView {
+        return webViews.getOrPut(tab.id) {
+            WebView(context).apply {
+                layoutParams = ViewGroup.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.MATCH_PARENT
+                )
+                settings.javaScriptEnabled = true
+                settings.domStorageEnabled = true
+                settings.loadsImagesAutomatically = true
+                settings.javaScriptCanOpenWindowsAutomatically = false
+                settings.allowFileAccess = false
+                settings.allowContentAccess = false
+                settings.setSupportMultipleWindows(false)
+                settings.mediaPlaybackRequiresUserGesture = true
+                webViewClient = object : WebViewClient() {
+                    override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
+                        val scheme = request.url.scheme?.lowercase()
+                        return scheme != "https" && scheme != "http" && scheme != "about"
+                    }
+
+                    override fun onPageStarted(view: WebView, url: String?, favicon: Bitmap?) {
+                        tab.loading = true
+                        tab.progress = 0
+                        if (!url.isNullOrBlank()) tab.url = url
+                        tab.canGoBack = view.canGoBack()
+                        tab.canGoForward = view.canGoForward()
+                    }
+
+                    override fun onPageFinished(view: WebView, url: String?) {
+                        tab.loading = false
+                        tab.progress = 100
+                        if (!url.isNullOrBlank()) tab.url = url
+                        tab.title = view.title?.takeIf { it.isNotBlank() } ?: tab.url
+                        tab.canGoBack = view.canGoBack()
+                        tab.canGoForward = view.canGoForward()
+                    }
+                }
+                webChromeClient = object : WebChromeClient() {
+                    override fun onProgressChanged(view: WebView, newProgress: Int) {
+                        tab.progress = newProgress
+                    }
+                    override fun onReceivedTitle(view: WebView, title: String?) {
+                        if (!title.isNullOrBlank()) tab.title = title
+                    }
+                }
+            }
+        }
+    }
+
+    fun navigate(raw: String) {
+        val destination = UrlResolver.resolve(raw)
+        address = destination
+        activeTab.url = destination
+        activeTab.title = destination
+        webViewFor(activeTab).loadUrl(destination)
+        keyboard?.hide()
+    }
+
+    BackHandler(enabled = activeTab.canGoBack || activeTab.url != HOME_URL) {
+        val view = webViews[activeTab.id]
+        if (view?.canGoBack() == true) {
+            view.goBack()
+        } else {
+            view?.stopLoading()
+            activeTab.url = HOME_URL
+            activeTab.title = "Новая вкладка"
+            address = ""
+        }
+    }
+
+    LaunchedEffect(activeTab.id, activeTab.url) {
+        address = if (activeTab.url == HOME_URL) "" else activeTab.url
+    }
+
+    DisposableEffect(Unit) {
+        onDispose {
+            webViews.values.forEach { it.stopLoading(); it.destroy() }
+            webViews.clear()
+        }
+    }
+
+    Box(
+        Modifier
+            .fillMaxSize()
+            .background(MaterialTheme.colorScheme.background)
+    ) {
+        Column(
+            Modifier
+                .fillMaxSize()
+                .padding(top = WindowInsets.statusBars.asPaddingValues().calculateTopPadding())
+                .padding(bottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding())
+        ) {
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(Modifier.weight(1f)) {
+                    Text("DBROWSER", fontSize = 11.sp, letterSpacing = 2.2.sp,
+                        color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
+                    Text("Пространство для интернета", fontSize = 12.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                IconButton(onClick = { showBookmarks = true }) {
+                    Icon(Icons.Default.BookmarkBorder, contentDescription = "Закладки")
+                }
+                IconButton(onClick = { showMenu = true }) {
+                    Icon(Icons.Default.MoreVert, contentDescription = "Меню")
+                }
+            }
+
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 14.dp)
+                    .clip(RoundedCornerShape(22.dp))
+                    .background(MaterialTheme.colorScheme.surfaceVariant)
+                    .padding(start = 14.dp, end = 6.dp, top = 5.dp, bottom = 5.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Icon(Icons.Default.Lock, contentDescription = "HTTPS",
+                    tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(9.dp))
+                BasicTextField(
+                    value = address,
+                    onValueChange = { address = it },
+                    modifier = Modifier.weight(1f).padding(vertical = 11.dp),
+                    singleLine = true,
+                    textStyle = TextStyle(color = MaterialTheme.colorScheme.onSurface, fontSize = 14.sp),
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Go),
+                    keyboardActions = KeyboardActions(onGo = { navigate(address) }),
+                    decorationBox = { inner ->
+                        if (address.isEmpty()) Text("Поиск или адрес сайта",
+                            color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 14.sp)
+                        inner()
+                    }
+                )
+                IconButton(onClick = { if (activeTab.loading) webViews[activeTab.id]?.stopLoading() else webViews[activeTab.id]?.reload() }) {
+                    Icon(if (activeTab.loading) Icons.Default.Close else Icons.Default.Refresh,
+                        contentDescription = if (activeTab.loading) "Остановить" else "Обновить")
+                }
+            }
+
+            AnimatedVisibility(activeTab.loading) {
+                LinearProgressIndicator(
+                    progress = { activeTab.progress / 100f },
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 4.dp),
+                    color = MaterialTheme.colorScheme.primary,
+                    trackColor = MaterialTheme.colorScheme.surfaceVariant
+                )
+            }
+
+            if (activeTab.url == HOME_URL) {
+                HomeContent(
+                    onSearch = { navigate(it) },
+                    onQuickOpen = { navigate(it) },
+                    modifier = Modifier.weight(1f)
+                )
+            } else {
+                key(activeTab.id) {
+                    AndroidView(
+                        factory = { webViewFor(activeTab) },
+                        modifier = Modifier.weight(1f).fillMaxWidth(),
+                        update = { }
+                    )
+                }
+            }
+
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 18.dp, vertical = 9.dp)
+                    .clip(RoundedCornerShape(28.dp))
+                    .background(MaterialTheme.colorScheme.surface)
+                    .padding(horizontal = 7.dp, vertical = 5.dp),
+                horizontalArrangement = Arrangement.SpaceAround,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                IconButton(onClick = {
+                    val view = webViews[activeTab.id]
+                    if (view?.canGoBack() == true) view.goBack()
+                }, enabled = activeTab.canGoBack) {
+                    Icon(Icons.Default.ArrowBack, contentDescription = "Назад")
+                }
+                IconButton(onClick = {
+                    val view = webViews[activeTab.id]
+                    if (view?.canGoForward() == true) view.goForward()
+                }, enabled = activeTab.canGoForward) {
+                    Icon(Icons.Default.ArrowForward, contentDescription = "Вперёд")
+                }
+                IconButton(onClick = {
+                    activeTab.url = HOME_URL
+                    activeTab.title = "Новая вкладка"
+                    address = ""
+                }) {
+                    Icon(Icons.Default.Home, contentDescription = "Главная")
+                }
+                IconButton(onClick = {
+                    tabs.add(BrowserTab())
+                    activeId = tabs.last().id.toInt()
+                    address = ""
+                }) {
+                    Icon(Icons.Default.Add, contentDescription = "Новая вкладка")
+                }
+                Surface(
+                    onClick = { showTabs = true },
+                    shape = RoundedCornerShape(12.dp),
+                    color = MaterialTheme.colorScheme.surfaceVariant
+                ) {
+                    Text(tabs.size.toString(), Modifier.padding(horizontal = 11.dp, vertical = 7.dp),
+                        fontWeight = FontWeight.SemiBold)
+                }
+            }
+        }
+    }
+
+    if (showTabs) {
+        AlertDialog(
+            onDismissRequest = { showTabs = false },
+            title = { Text("Вкладки · ${tabs.size}") },
+            text = {
+                LazyColumn {
+                    items(tabs, key = { it.id }) { tab ->
+                        Row(
+                            Modifier.fillMaxWidth().clickable {
+                                activeId = tab.id.toInt()
+                                showTabs = false
+                            }.padding(vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(Modifier.weight(1f)) {
+                                Text(tab.title, maxLines = 1, fontWeight = FontWeight.Medium)
+                                Text(tab.url.takeIf { it != HOME_URL } ?: "Новая вкладка",
+                                    maxLines = 1, fontSize = 12.sp,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                            IconButton(onClick = {
+                                webViews.remove(tab.id)?.let { it.stopLoading(); it.destroy() }
+                                tabs.remove(tab)
+                                if (tabs.isEmpty()) tabs.add(BrowserTab())
+                                if (activeId == tab.id.toInt()) activeId = tabs.first().id.toInt()
+                            }) {
+                                Icon(Icons.Default.Close, contentDescription = "Закрыть вкладку")
+                            }
+                        }
+                        Divider(color = MaterialTheme.colorScheme.outline.copy(alpha = .25f))
+                    }
+                }
+            },
+            confirmButton = { TextButton(onClick = { showTabs = false }) { Text("Готово") } }
+        )
+    }
+
+    if (showBookmarks) {
+        AlertDialog(
+            onDismissRequest = { showBookmarks = false },
+            title = { Text("Закладки") },
+            text = {
+                if (bookmarks.isEmpty()) Text("Здесь пока нет сохранённых страниц.")
+                else LazyColumn {
+                    items(bookmarks) { item ->
+                        Text(item.first, Modifier.fillMaxWidth().clickable {
+                            navigate(item.second); showBookmarks = false
+                        }.padding(vertical = 10.dp))
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    if (activeTab.url.startsWith("http")) bookmarks.add(activeTab.title to activeTab.url)
+                    showBookmarks = false
+                }) { Text("Добавить текущую") }
+            },
+            dismissButton = { TextButton(onClick = { showBookmarks = false }) { Text("Закрыть") } }
+        )
+    }
+
+    if (showMenu) {
+        AlertDialog(
+            onDismissRequest = { showMenu = false },
+            title = { Text("Dbrowser") },
+            text = { Text("Версия 1.0.0\nЗащищённые HTTPS-переходы · WebView") },
+            confirmButton = { TextButton(onClick = { showMenu = false }) { Text("Закрыть") } }
+        )
+    }
+}
+
+@Composable
+private fun HomeContent(
+    onSearch: (String) -> Unit,
+    onQuickOpen: (String) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Column(
+        modifier.fillMaxSize().padding(horizontal = 24.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center
+    ) {
+        Box(
+            Modifier.size(76.dp).clip(RoundedCornerShape(25.dp))
+                .background(MaterialTheme.colorScheme.primaryContainer),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(Icons.Default.Search, contentDescription = null,
+                tint = MaterialTheme.colorScheme.onPrimaryContainer, modifier = Modifier.size(36.dp))
+        }
+        Spacer(Modifier.height(22.dp))
+        Text("Открой свой интернет", fontSize = 25.sp, fontWeight = FontWeight.Bold,
+            color = MaterialTheme.colorScheme.onBackground)
+        Spacer(Modifier.height(8.dp))
+        Text("Ищи информацию или переходи на сайты",
+            color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 14.sp)
+        Spacer(Modifier.height(28.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            QuickLink("Wikipedia", "https://wikipedia.org", onQuickOpen)
+            QuickLink("YouTube", "https://m.youtube.com", onQuickOpen)
+        }
+        Spacer(Modifier.height(10.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            QuickLink("GitHub", "https://github.com", onQuickOpen)
+            QuickLink("DuckDuckGo", "https://duckduckgo.com", onQuickOpen)
+        }
+    }
+}
+
+@Composable
+private fun QuickLink(label: String, url: String, onClick: (String) -> Unit) {
+    Surface(
+        onClick = { onClick(url) },
+        shape = RoundedCornerShape(16.dp),
+        color = MaterialTheme.colorScheme.surfaceVariant
+    ) {
+        Text(label, Modifier.padding(horizontal = 17.dp, vertical = 12.dp),
+            fontWeight = FontWeight.Medium, fontSize = 13.sp)
+    }
+}
