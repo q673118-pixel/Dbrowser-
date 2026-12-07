@@ -25,7 +25,8 @@ fun Modifier.browserGlass(
     enabled: Boolean,
     shape: Shape = RoundedCornerShape(24.dp),
     tint: Color,
-    outline: Color
+    outline: Color,
+    backdropScale: Float = 0.33f
 ): Modifier {
     if (!enabled || Build.VERSION.SDK_INT < Build.VERSION_CODES.S) {
         return background(tint.copy(alpha = 0.96f), shape)
@@ -37,11 +38,11 @@ fun Modifier.browserGlass(
         shape = { shape },
         effects = {
             colorControls(saturation = 1.42f)
-            blur(9.dp.toPx() * 0.33f)
+            blur(9.dp.toPx() * backdropScale)
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                 lens(
-                    refractionHeight = 24.dp.toPx() * 0.33f,
-                    refractionAmount = 22.dp.toPx() * 0.33f,
+                    refractionHeight = 24.dp.toPx() * backdropScale,
+                    refractionAmount = 22.dp.toPx() * backdropScale,
                     depthEffect = true,
                     chromaticAberration = true
                 )
@@ -50,6 +51,6 @@ fun Modifier.browserGlass(
         highlight = { Highlight.Default },
         shadow = { Shadow.Default },
         onDrawSurface = { drawRect(tint.copy(alpha = 0.42f)) },
-        backdropScale = 0.33f
+        backdropScale = backdropScale.coerceIn(0.12f, 0.5f)
     ).border(1.dp, outline, shape)
 }
