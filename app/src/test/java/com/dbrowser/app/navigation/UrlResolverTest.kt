@@ -1,0 +1,32 @@
+package com.dbrowser.app.navigation
+
+import org.junit.Assert.assertEquals
+import org.junit.Test
+
+class UrlResolverTest {
+    @Test fun addsHttpsToDomain() {
+        assertEquals("https://example.com", UrlResolver.resolve("example.com"))
+    }
+
+    @Test fun preservesExplicitHttpScheme() {
+        assertEquals("http://example.com/path", UrlResolver.resolve("http://example.com/path"))
+    }
+
+    @Test fun searchesPlainText() {
+        assertEquals(
+            "https://www.google.com/search?q=hello+world",
+            UrlResolver.resolve("hello world")
+        )
+    }
+
+    @Test fun rejectsExecutableSchemesAsSearchText() {
+        assertEquals(
+            "https://www.google.com/search?q=javascript%3Aalert%281%29",
+            UrlResolver.resolve("javascript:alert(1)")
+        )
+    }
+
+    @Test fun emptyInputIsBlank() {
+        assertEquals("about:blank", UrlResolver.resolve("  "))
+    }
+}
