@@ -69,6 +69,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -141,7 +142,7 @@ fun BrowserScreen() {
                 settings.safeBrowsingEnabled = true
                 settings.builtInZoomControls = true
                 settings.displayZoomControls = false
-                setDownloadListener { url, userAgent, contentDisposition, mimeType ->
+                setDownloadListener { url, userAgent, contentDisposition, mimeType, _ ->
                     try {
                         val fileName = URLUtil.guessFileName(url, contentDisposition, mimeType)
                         val request = DownloadManager.Request(Uri.parse(url)).apply {
