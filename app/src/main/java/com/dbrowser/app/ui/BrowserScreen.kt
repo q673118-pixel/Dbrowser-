@@ -16,6 +16,7 @@ import android.webkit.WebResourceRequest
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.webkit.PermissionRequest
+import android.webkit.ValueCallback
 import android.webkit.URLUtil
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
@@ -157,6 +158,7 @@ fun BrowserScreen(onThemeModeChange: (String) -> Unit) {
     var pendingPermissionOrigin by remember { mutableStateOf("") }
     var pendingPermissionIsPrivate by remember { mutableStateOf(false) }
     var pendingPermissionResources by remember { mutableStateOf(emptyArray<String>()) }
+    var fileChooserCallback by remember { mutableStateOf<ValueCallback<Array<Uri>>?>(null) }
     val downloads = remember { mutableStateListOf<BrowserDownload>() }
     var searchEngine by remember { mutableStateOf(storage.loadSearchEngine()) }
     var themeMode by remember { mutableStateOf(storage.loadThemeMode()) }
@@ -182,6 +184,13 @@ fun BrowserScreen(onThemeModeChange: (String) -> Unit) {
         pendingPermissionIsPrivate = false
         pendingPermissionResources = emptyArray()
         showSitePermission = false
+    }
+
+    val filePickerLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenMultipleDocuments()
+    ) { selected ->
+        fileChooserCallback?.onReceiveValue(selected.toTypedArray())
+        fileChooserCallback = null
     }
 
     fun requestSiteRuntimePermissions() {
@@ -308,6 +317,20 @@ fun BrowserScreen(onThemeModeChange: (String) -> Unit) {
                     }
                 }
                 webChromeClient = object : WebChromeClient() {
+                    override fun onShowFileChooser(
+                        webView: WebView,
+                        filePathCallback: ValueCallback<Array<Uri>>,
+                        fileChooserParams: WebChromeClient.FileChooserParams
+                    ): Boolean {
+                        fileChooserCallback?.onReceiveValue(null)
+                        fileChooserCallback = filePathCallback
+                        val acceptedTypes = fileChooserParams.acceptTypes
+                            .filter { it.isNotBlank() }
+                            .toTypedArray()
+                        filePickerLauncher.launch(if (acceptedTypes.isEmpty()) arrayOf("*/*") else acceptedTypes)
+                        return true
+                    }
+
                     override fun onPermissionRequest(request: PermissionRequest) {
                         val requested = request.resources
                         val supported = requested.filter {
@@ -496,6 +519,8 @@ fun BrowserScreen(onThemeModeChange: (String) -> Unit) {
     DisposableEffect(Unit) {
         onDispose {
             pendingSitePermission?.let { request -> runCatching { request.deny() } }
+            fileChooserCallback?.onReceiveValue(null)
+            fileChooserCallback = null
             val hadPrivateTabs = tabs.any { it.isPrivate }
             webViews.values.forEach { it.stopLoading(); it.destroy() }
             webViews.clear()
