@@ -130,11 +130,11 @@ fun BrowserScreen() {
     fun webViewFor(tab: BrowserTab): WebView {
         return webViews.getOrPut(tab.id) {
             WebView(context).apply {
+                if (tab.isPrivate) check(PrivateBrowsing.attach(this))
                 layoutParams = ViewGroup.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT,
                     ViewGroup.LayoutParams.MATCH_PARENT
                 )
-                if (tab.isPrivate) check(PrivateBrowsing.attach(this))
                 settings.javaScriptEnabled = true
                 settings.domStorageEnabled = true
                 settings.loadsImagesAutomatically = true
@@ -168,6 +168,26 @@ fun BrowserScreen() {
                     override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
                         val scheme = request.url.scheme?.lowercase()
                         return scheme != "https" && scheme != "http" && scheme != "about"
+                    }
+
+                    override fun onReceivedSslError(
+                        view: WebView,
+                        handler: android.webkit.SslErrorHandler,
+                        error: android.net.http.SslError
+                    ) {
+                        handler.cancel()
+                    }
+
+                    override fun onRenderProcessGone(
+                        view: WebView,
+                        detail: android.webkit.RenderProcessGoneDetail
+                    ): Boolean {
+                        webViews.remove(tab.id)
+                        tab.loading = false
+                        tab.title = "Страница аварийно завершилась"
+                        tab.url = HOME_URL
+                        view.destroy()
+                        return true
                     }
 
                     override fun onPageStarted(view: WebView, url: String?, favicon: Bitmap?) {
@@ -274,7 +294,7 @@ fun BrowserScreen() {
                 Column(Modifier.weight(1f)) {
                     Text("DBROWSER", fontSize = 11.sp, letterSpacing = 2.2.sp,
                         color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
-                    Text("Пространство для интернета", fontSize = 12.sp,
+                    Text(if (activeTab.isPrivate) "Приватный сеанс" else "Пространство для интернета", fontSize = 12.sp,
                         color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 IconButton(onClick = { showHistory = true }) {
@@ -429,6 +449,7 @@ fun BrowserScreen() {
                                 tabs.remove(tab)
                                 if (tabs.isEmpty()) tabs.add(BrowserTab())
                                 if (activeId == tab.id) activeId = tabs.first().id
+                                if (tab.isPrivate && tabs.none { it.isPrivate }) PrivateBrowsing.clearSession { }
                             }) {
                                 Icon(Icons.Default.Close, contentDescription = "Закрыть вкладку")
                             }
