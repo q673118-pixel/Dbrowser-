@@ -88,6 +88,7 @@ import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -186,6 +187,7 @@ fun BrowserScreen(onThemeModeChange: (String) -> Unit) {
         (context.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager).isLowRamDevice
     }
     val glassEnabled = uiStyle == "liquid_glass" && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
+    val glassEnabledState by rememberUpdatedState(glassEnabled)
     val glassScale = if (isLowRamDevice) 0.22f else 0.33f
     val glassScope = rememberCoroutineScope()
     var glassScrollJob by remember { mutableStateOf<Job?>(null) }
@@ -287,12 +289,12 @@ fun BrowserScreen(onThemeModeChange: (String) -> Unit) {
                 settings.mediaPlaybackRequiresUserGesture = true
                 settings.safeBrowsingEnabled = true
                 setOnScrollChangeListener { _, _, _, _, _ ->
-                    if (glassEnabled) {
+                    if (glassEnabledState) {
                         pageBackdrop.paused = true
                         glassScrollJob?.cancel()
                         glassScrollJob = glassScope.launch {
                             delay(160)
-                            if (glassEnabled) pageBackdrop.paused = false
+                            if (glassEnabledState) pageBackdrop.paused = false
                         }
                     }
                 }
