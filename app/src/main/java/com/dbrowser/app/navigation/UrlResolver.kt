@@ -7,7 +7,11 @@ object UrlResolver {
         "^(?=.{1,253}$)(?:[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?\\.)+[a-zA-Z]{2,63}(?::\\d{1,5})?(?:[/?#].*)?$"
     )
 
-    fun resolve(input: String, searchEngine: String = "https://www.google.com/search?q="): String {
+    const val GOOGLE = "https://www.google.com/search?q="
+    const val BING = "https://www.bing.com/search?q="
+    const val DUCKDUCKGO = "https://duckduckgo.com/?q="
+
+    fun resolve(input: String, searchEngine: String = GOOGLE): String {
         val value = input.trim()
         if (value.isEmpty()) return "about:blank"
         if (value.equals("about:blank", ignoreCase = true)) return "about:blank"
