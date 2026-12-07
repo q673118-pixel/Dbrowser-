@@ -42,6 +42,21 @@ class BrowserStorage(context: Context) {
         prefs.edit().putString("history", next.toString()).apply()
     }
 
+    fun loadOpenTabs(): List<SavedPage> = readPages("open_tabs").asList().map { item ->
+        SavedPage(item.optString("title"), item.optString("url"))
+    }
+
+    fun saveOpenTabs(tabs: List<SavedPage>) {
+        val next = JSONArray()
+        tabs.asSequence()
+            .filter { it.url.startsWith("https://") || it.url.startsWith("http://") }
+            .take(20)
+            .forEach { page ->
+                next.put(JSONObject().put("title", page.title).put("url", page.url))
+            }
+        prefs.edit().putString("open_tabs", next.toString()).apply()
+    }
+
     fun loadSearchEngine(): String = prefs.getString("search_engine", "https://www.google.com/search?q=")
         ?: "https://www.google.com/search?q="
 
