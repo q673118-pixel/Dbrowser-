@@ -115,6 +115,8 @@ fun BrowserScreen() {
     var address by remember { mutableStateOf("") }
     var showTabs by remember { mutableStateOf(false) }
     var showMenu by remember { mutableStateOf(false) }
+    var showSettings by remember { mutableStateOf(false) }
+    var searchEngine by remember { mutableStateOf(storage.loadSearchEngine()) }
     var showBookmarks by remember { mutableStateOf(false) }
     var showHistory by remember { mutableStateOf(false) }
     val storage = remember { BrowserStorage(context) }
@@ -200,7 +202,7 @@ fun BrowserScreen() {
     }
 
     fun navigate(raw: String) {
-        val destination = UrlResolver.resolve(raw)
+        val destination = UrlResolver.resolve(raw, searchEngine)
         address = destination
         activeTab.url = destination
         activeTab.title = destination
