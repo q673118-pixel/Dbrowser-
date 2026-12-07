@@ -22,14 +22,16 @@ Implemented in the current development branch:
 - Persistent bookmarks and history
 - DownloadManager integration with a download list, progress, open and remove actions
 - Separate AndroidX WebKit private profile when the installed WebView supports multi-profile and browsing-data deletion
+- Explicit per-origin camera, microphone and geolocation prompts with Android runtime permission checks
+- System document picker for web file uploads
 - Private tabs are excluded from persistent history, bookmarks and regular-tab restoration; private downloads are disabled
 - SSL errors are explicitly cancelled; file/content access and JavaScript bridges are disabled
 
 Still required before a production release:
 - Full RX Playa / MathFlow Liquid Glass port for browser chrome, including backdrop capture and lens refraction
-- Complete permission UX (camera, microphone, location, file chooser) with explicit per-origin consent
+- Permission management UI for reviewing/revoking saved per-origin decisions and broader permission types
 - Fullscreen, find-in-page, share/context menus, zoom controls, clear-data UI and external-link handling
-- Robust tab lifecycle/memory policy and state restoration beyond URL-level recovery
+- Further tab lifecycle/memory tuning and state restoration beyond URL-level recovery
 - UI, integration, instrumentation, accessibility, low-memory and R8 verification on supported devices
 
 ## CI variants
