@@ -87,6 +87,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -110,6 +111,8 @@ import com.rentalx.playa.ui.components.backdrop.backdrops.layerBackdrop
 import com.rentalx.playa.ui.components.backdrop.backdrops.rememberLayerBackdrop
 import java.util.concurrent.atomic.AtomicLong
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
 
 private const val HOME_URL = "about:blank"
 private val tabIds = AtomicLong(1)
@@ -184,6 +187,8 @@ fun BrowserScreen(onThemeModeChange: (String) -> Unit) {
     }
     val glassEnabled = uiStyle == "liquid_glass" && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
     val glassScale = if (isLowRamDevice) 0.22f else 0.33f
+    val glassScope = rememberCoroutineScope()
+    var glassScrollJob by remember { mutableStateOf<Job?>(null) }
 
     val sitePermissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions()
@@ -281,6 +286,16 @@ fun BrowserScreen(onThemeModeChange: (String) -> Unit) {
                 settings.setSupportMultipleWindows(false)
                 settings.mediaPlaybackRequiresUserGesture = true
                 settings.safeBrowsingEnabled = true
+                setOnScrollChangeListener { _, _, _, _, _ ->
+                    if (glassEnabled) {
+                        pageBackdrop.paused = true
+                        glassScrollJob?.cancel()
+                        glassScrollJob = glassScope.launch {
+                            delay(160)
+                            if (glassEnabled) pageBackdrop.paused = false
+                        }
+                    }
+                }
                 settings.builtInZoomControls = true
                 settings.displayZoomControls = false
                 setDownloadListener { url, userAgent, contentDisposition, mimeType, _ ->
@@ -585,6 +600,7 @@ fun BrowserScreen(onThemeModeChange: (String) -> Unit) {
 
     DisposableEffect(Unit) {
         onDispose {
+            glassScrollJob?.cancel()
             pendingSitePermission?.let { request -> runCatching { request.deny() } }
             fileChooserCallback?.onReceiveValue(null)
             fileChooserCallback = null
