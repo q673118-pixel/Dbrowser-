@@ -42,6 +42,13 @@ class BrowserStorage(context: Context) {
         prefs.edit().putString("history", next.toString()).apply()
     }
 
+    fun loadSearchEngine(): String = prefs.getString("search_engine", "https://www.google.com/search?q=")
+        ?: "https://www.google.com/search?q="
+
+    fun saveSearchEngine(template: String) {
+        prefs.edit().putString("search_engine", template).apply()
+    }
+
     fun clearHistory() {
         prefs.edit().remove("history").apply()
     }
