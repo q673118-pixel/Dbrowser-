@@ -33,8 +33,12 @@ private val Day = lightColorScheme(
 )
 
 @Composable
-fun DbrowserTheme(content: @Composable () -> Unit) {
-    val dark = isSystemInDarkTheme()
+fun DbrowserTheme(themeMode: String = "system", content: @Composable () -> Unit) {
+    val dark = when (themeMode) {
+        "dark" -> true
+        "light" -> false
+        else -> isSystemInDarkTheme()
+    }
     MaterialTheme(
         colorScheme = if (dark) Night else Day,
         content = content
