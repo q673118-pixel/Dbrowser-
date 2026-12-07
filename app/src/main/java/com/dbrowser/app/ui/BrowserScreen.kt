@@ -129,7 +129,9 @@ fun BrowserScreen(onThemeModeChange: (String) -> Unit) {
             }
         }
     }
-    var activeId by remember { mutableLongStateOf(tabs.first().id) }
+    var activeId by remember {
+        mutableLongStateOf(tabs.firstOrNull { it.url == storage.loadActiveTabUrl() }?.id ?: tabs.first().id)
+    }
     var address by remember { mutableStateOf("") }
     var showTabs by remember { mutableStateOf(false) }
     var showMenu by remember { mutableStateOf(false) }
@@ -328,8 +330,12 @@ fun BrowserScreen(onThemeModeChange: (String) -> Unit) {
         }
     }
 
-    LaunchedEffect(tabs.size, activeTab.url, activeTab.title) {
-        storage.saveOpenTabs(tabs.filter { !it.isPrivate }.map { SavedPage(it.title, it.url) })
+    val regularTabSnapshot = tabs.filter { !it.isPrivate }.map { SavedPage(it.title, it.url) }
+    LaunchedEffect(regularTabSnapshot) {
+        storage.saveOpenTabs(regularTabSnapshot)
+    }
+    LaunchedEffect(activeTab.id, activeTab.url) {
+        if (!activeTab.isPrivate) storage.saveActiveTabUrl(activeTab.url)
     }
 
     DisposableEffect(Unit) {
