@@ -9,7 +9,7 @@ Dbrowser is an Android browser built with Kotlin, Jetpack Compose and Android We
 - Compile / target SDK: 35
 - Kotlin: 2.0.21
 - Gradle: 8.9
-- UI: Jetpack Compose + Material 3 / Material You
+- UI: Jetpack Compose + Material 3 / Material You, with optional RX Playa-derived Liquid Glass browser chrome
 - License: GPL-3.0-or-later
 
 ## Current development scope
@@ -28,11 +28,11 @@ Implemented in the current development branch:
 - SSL errors are explicitly cancelled; file/content access and JavaScript bridges are disabled
 
 Still required before a production release:
-- Full RX Playa / MathFlow Liquid Glass port for browser chrome, including backdrop capture and lens refraction
+- Final Liquid Glass refinement: full animated selection-droplet travel physics, accessibility/reduced-motion behavior and on-device GPU/performance tuning
 - Permission management UI for reviewing/revoking saved per-origin decisions and broader permission types
 - Fullscreen, find-in-page, share/context menus, zoom controls, clear-data UI and external-link handling
 - Further tab lifecycle/memory tuning and state restoration beyond URL-level recovery
-- UI, integration, instrumentation, accessibility, low-memory and R8 verification on supported devices
+- Full UI/integration/instrumentation/accessibility/low-memory/R8 verification on supported devices
 
 ## CI variants
 
