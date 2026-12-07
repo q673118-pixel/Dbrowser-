@@ -342,7 +342,7 @@ fun BrowserScreen(onThemeModeChange: (String) -> Unit) {
                         val scheme = request.url.scheme?.lowercase()
                         if (scheme == "https" || scheme == "http") return false
                         if (scheme == "about" && request.url.toString() == "about:blank") return false
-                        if (request.hasGesture && scheme in setOf("mailto", "tel", "sms", "geo")) {
+                        if (request.hasGesture() && scheme in setOf("mailto", "tel", "sms", "geo")) {
                             runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, request.url)) }
                         }
                         return true
@@ -476,6 +476,21 @@ fun BrowserScreen(onThemeModeChange: (String) -> Unit) {
         }
     }
 
+    fun trimWebViews() {
+        while (webViews.size > 3) {
+            val candidate = tabs
+                .filter { it.id != activeId && webViews.containsKey(it.id) }
+                .minByOrNull { it.lastAccessedAt } ?: return
+            val view = webViews.remove(candidate.id) ?: continue
+            val state = Bundle()
+            candidate.savedWebViewState = if (view.saveState(state) != null) state else null
+            view.stopLoading()
+            (view.parent as? ViewGroup)?.removeView(view)
+            view.destroy()
+        }
+    }
+
+
     fun navigate(raw: String) {
         val destination = UrlResolver.resolve(raw, searchEngine)
         address = destination
@@ -544,19 +559,6 @@ fun BrowserScreen(onThemeModeChange: (String) -> Unit) {
         downloads.addAll(items)
     }
 
-    fun trimWebViews() {
-        while (webViews.size > 3) {
-            val candidate = tabs
-                .filter { it.id != activeId && webViews.containsKey(it.id) }
-                .minByOrNull { it.lastAccessedAt } ?: return
-            val view = webViews.remove(candidate.id) ?: continue
-            val state = Bundle()
-            candidate.savedWebViewState = if (view.saveState(state) != null) state else null
-            view.stopLoading()
-            (view.parent as? ViewGroup)?.removeView(view)
-            view.destroy()
-        }
-    }
 
     BackHandler(enabled = activeTab.canGoBack || activeTab.url != HOME_URL) {
         val view = webViews[activeTab.id]
