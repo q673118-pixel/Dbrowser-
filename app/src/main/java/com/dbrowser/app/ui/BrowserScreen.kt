@@ -11,6 +11,7 @@ import android.net.Uri
 import android.os.Environment
 import android.os.Bundle
 import android.os.Build
+import android.provider.Settings
 import android.graphics.Bitmap
 import android.view.ViewGroup
 import android.webkit.WebChromeClient
@@ -184,6 +185,11 @@ fun BrowserScreen(onThemeModeChange: (String) -> Unit) {
     val history = remember { mutableStateListOf<HistoryEntry>().apply { addAll(storage.loadHistory()) } }
     val activeTab = tabs.firstOrNull { it.id == activeId } ?: tabs.first()
     val tabDropletScale = remember { Animatable(1f) }
+    val systemAnimationScale = remember {
+        runCatching {
+            Settings.Global.getFloat(context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f)
+        }.getOrDefault(1f).coerceAtLeast(0f)
+    }
 
     val webViews = remember { mutableMapOf<Long, WebView>() }
     val pageBackdrop = rememberLayerBackdrop()
@@ -580,10 +586,14 @@ fun BrowserScreen(onThemeModeChange: (String) -> Unit) {
         address = if (activeTab.url == HOME_URL) "" else activeTab.url
     }
 
-    LaunchedEffect(activeTab.id) {
-        tabDropletScale.snapTo(0.88f)
-        tabDropletScale.animateTo(1.08f, spring(dampingRatio = 0.56f, stiffness = 520f))
-        tabDropletScale.animateTo(1f, spring(dampingRatio = 0.76f, stiffness = 680f))
+    LaunchedEffect(activeTab.id, systemAnimationScale) {
+        if (systemAnimationScale == 0f) {
+            tabDropletScale.snapTo(1f)
+        } else {
+            tabDropletScale.snapTo(0.88f)
+            tabDropletScale.animateTo(1.08f, spring(dampingRatio = 0.56f, stiffness = 520f))
+            tabDropletScale.animateTo(1f, spring(dampingRatio = 0.76f, stiffness = 680f))
+        }
     }
 
     LaunchedEffect(activeTab.id) {
