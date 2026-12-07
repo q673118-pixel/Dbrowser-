@@ -42,6 +42,58 @@ class BrowserStorage(context: Context) {
         prefs.edit().putString("history", next.toString()).apply()
     }
 
+    fun loadOpenTabs(): List<SavedPage> = readPages("open_tabs").asList().map { item ->
+        SavedPage(item.optString("title"), item.optString("url"))
+    }
+
+    fun saveOpenTabs(tabs: List<SavedPage>) {
+        val next = JSONArray()
+        tabs.asSequence()
+            .filter { it.url.startsWith("https://") || it.url.startsWith("http://") }
+            .take(20)
+            .forEach { page ->
+                next.put(JSONObject().put("title", page.title).put("url", page.url))
+            }
+        prefs.edit().putString("open_tabs", next.toString()).apply()
+    }
+
+    fun loadUiStyle(): String = prefs.getString("ui_style", "material_you") ?: "material_you"
+
+    fun saveUiStyle(style: String) {
+        prefs.edit().putString("ui_style", style).apply()
+    }
+
+    fun loadThemeMode(): String = prefs.getString("theme_mode", "system") ?: "system"
+
+    fun saveThemeMode(mode: String) {
+        prefs.edit().putString("theme_mode", mode).apply()
+    }
+
+    fun loadActiveTabUrl(): String = prefs.getString("active_tab_url", "") ?: ""
+
+    fun saveActiveTabUrl(url: String) {
+        prefs.edit().putString("active_tab_url", url).apply()
+    }
+
+    fun loadSearchEngine(): String = prefs.getString("search_engine", "https://www.google.com/search?q=")
+        ?: "https://www.google.com/search?q="
+
+    fun saveSearchEngine(template: String) {
+        prefs.edit().putString("search_engine", template).apply()
+    }
+
+    fun sitePermissionDecision(origin: String, resource: String): Boolean? {
+        val data = try { JSONObject(prefs.getString("site_permissions", "{}")) } catch (_: Exception) { JSONObject() }
+        val key = "$origin|$resource"
+        return if (data.has(key)) data.optBoolean(key) else null
+    }
+
+    fun saveSitePermissionDecision(origin: String, resource: String, allowed: Boolean) {
+        val data = try { JSONObject(prefs.getString("site_permissions", "{}")) } catch (_: Exception) { JSONObject() }
+        data.put("$origin|$resource", allowed)
+        prefs.edit().putString("site_permissions", data.toString()).apply()
+    }
+
     fun clearHistory() {
         prefs.edit().remove("history").apply()
     }

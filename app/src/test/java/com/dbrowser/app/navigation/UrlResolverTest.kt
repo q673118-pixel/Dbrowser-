@@ -37,6 +37,38 @@ class UrlResolverTest {
         assertEquals("https://localhost:8080", UrlResolver.resolve("localhost:8080"))
     }
 
+    @Test fun rejectsIntentAndDataSchemesAsSearchText() {
+        assertEquals(
+            "https://www.google.com/search?q=intent%3A%23Intent%3B",
+            UrlResolver.resolve("intent:#Intent;")
+        )
+        assertEquals(
+            "https://www.google.com/search?q=data%3Atext%2Fhtml%2Ctest",
+            UrlResolver.resolve("data:text/html,test")
+        )
+    }
+
+    @Test fun rejectsMalformedWebUrlsAsSearchText() {
+        assertEquals(
+            "https://www.google.com/search?q=https%3A%2F%2Fexample.com%3Ainvalid",
+            UrlResolver.resolve("https://example.com:invalid")
+        )
+    }
+
+    @Test fun rejectsOutOfRangeIpv4Address() {
+        assertEquals(
+            "https://www.google.com/search?q=999.999.999.999",
+            UrlResolver.resolve("999.999.999.999")
+        )
+    }
+
+    @Test fun onlyAllowsAboutBlank() {
+        assertEquals(
+            "https://www.google.com/search?q=about%3Aconfig",
+            UrlResolver.resolve("about:config")
+        )
+    }
+
     @Test fun emptyInputIsBlank() {
         assertEquals("about:blank", UrlResolver.resolve("  "))
     }
