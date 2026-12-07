@@ -46,6 +46,7 @@ import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.filled.ArrowForward
 import androidx.compose.material.icons.filled.BookmarkBorder
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.FileDownload
@@ -202,8 +203,12 @@ fun BrowserScreen(onThemeModeChange: (String) -> Unit) {
                 webViewClient = object : WebViewClient() {
                     override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
                         val scheme = request.url.scheme?.lowercase()
-                        return scheme != "https" && scheme != "http" &&
-                            !(scheme == "about" && request.url.toString() == "about:blank")
+                        if (scheme == "https" || scheme == "http") return false
+                        if (scheme == "about" && request.url.toString() == "about:blank") return false
+                        if (request.hasGesture && scheme in setOf("mailto", "tel", "sms", "geo")) {
+                            runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, request.url)) }
+                        }
+                        return true
                     }
 
                     override fun onReceivedSslError(
@@ -657,9 +662,27 @@ fun BrowserScreen(onThemeModeChange: (String) -> Unit) {
                 if (bookmarks.isEmpty()) Text("Здесь пока нет сохранённых страниц.")
                 else LazyColumn {
                     items(bookmarks, key = { it.url }) { item ->
-                        Text(item.title, Modifier.fillMaxWidth().clickable {
-                            navigate(item.url); showBookmarks = false
-                        }.padding(vertical = 10.dp))
+                        Row(
+                            Modifier.fillMaxWidth().padding(vertical = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(
+                                Modifier.weight(1f).clickable {
+                                    navigate(item.url)
+                                    showBookmarks = false
+                                }.padding(vertical = 8.dp)
+                            ) {
+                                Text(item.title, maxLines = 1, fontWeight = FontWeight.Medium)
+                                Text(item.url, maxLines = 1, fontSize = 11.sp,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                            IconButton(onClick = {
+                                storage.removeBookmark(item.url)
+                                bookmarks.remove(item)
+                            }) {
+                                Icon(Icons.Default.Delete, contentDescription = "Удалить закладку")
+                            }
+                        }
                     }
                 }
             },
