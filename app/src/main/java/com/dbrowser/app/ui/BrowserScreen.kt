@@ -139,6 +139,7 @@ fun BrowserScreen(onThemeModeChange: (String) -> Unit) {
     var showBookmarks by remember { mutableStateOf(false) }
     var showHistory by remember { mutableStateOf(false) }
     var showDownloads by remember { mutableStateOf(false) }
+    var privateReady by remember { mutableStateOf(false) }
     val downloads = remember { mutableStateListOf<BrowserDownload>() }
     var searchEngine by remember { mutableStateOf(storage.loadSearchEngine()) }
     var themeMode by remember { mutableStateOf(storage.loadThemeMode()) }
@@ -168,7 +169,15 @@ fun BrowserScreen(onThemeModeChange: (String) -> Unit) {
                 settings.builtInZoomControls = true
                 settings.displayZoomControls = false
                 setDownloadListener { url, userAgent, contentDisposition, mimeType, _ ->
+                    if (tab.isPrivate) {
+                        Toast.makeText(context, "Загрузки отключены в приватном режиме", Toast.LENGTH_SHORT).show()
+                        return@setDownloadListener
+                    }
                     try {
+                        val downloadUri = Uri.parse(url)
+                        if (downloadUri.scheme?.lowercase() !in setOf("http", "https")) {
+                            throw IllegalArgumentException("Unsupported download scheme")
+                        }
                         val fileName = URLUtil.guessFileName(url, contentDisposition, mimeType)
                         val request = DownloadManager.Request(Uri.parse(url)).apply {
                             setMimeType(mimeType)
@@ -256,6 +265,10 @@ fun BrowserScreen(onThemeModeChange: (String) -> Unit) {
     }
 
     fun createTab(privateMode: Boolean = false) {
+        if (privateMode && !privateReady) {
+            Toast.makeText(context, "Подготавливается приватный профиль", Toast.LENGTH_SHORT).show()
+            return
+        }
         if (privateMode && !PrivateBrowsing.isSupported()) {
             Toast.makeText(
                 context,
@@ -314,6 +327,14 @@ fun BrowserScreen(onThemeModeChange: (String) -> Unit) {
             activeTab.url = HOME_URL
             activeTab.title = "Новая вкладка"
             address = ""
+        }
+    }
+
+    LaunchedEffect(Unit) {
+        if (PrivateBrowsing.isSupported()) {
+            PrivateBrowsing.clearSession { privateReady = true }
+        } else {
+            privateReady = true
         }
     }
 
