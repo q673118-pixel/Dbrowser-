@@ -48,6 +48,27 @@ class UrlResolverTest {
         )
     }
 
+    @Test fun rejectsMalformedWebUrlsAsSearchText() {
+        assertEquals(
+            "https://www.google.com/search?q=https%3A%2F%2Fexample.com%3Ainvalid",
+            UrlResolver.resolve("https://example.com:invalid")
+        )
+    }
+
+    @Test fun rejectsOutOfRangeIpv4Address() {
+        assertEquals(
+            "https://www.google.com/search?q=999.999.999.999",
+            UrlResolver.resolve("999.999.999.999")
+        )
+    }
+
+    @Test fun onlyAllowsAboutBlank() {
+        assertEquals(
+            "https://www.google.com/search?q=about%3Aconfig",
+            UrlResolver.resolve("about:config")
+        )
+    }
+
     @Test fun emptyInputIsBlank() {
         assertEquals("about:blank", UrlResolver.resolve("  "))
     }
