@@ -116,10 +116,10 @@ fun BrowserScreen() {
     var showTabs by remember { mutableStateOf(false) }
     var showMenu by remember { mutableStateOf(false) }
     var showSettings by remember { mutableStateOf(false) }
-    var searchEngine by remember { mutableStateOf(storage.loadSearchEngine()) }
     var showBookmarks by remember { mutableStateOf(false) }
     var showHistory by remember { mutableStateOf(false) }
     val storage = remember { BrowserStorage(context) }
+    var searchEngine by remember { mutableStateOf(storage.loadSearchEngine()) }
     val bookmarks = remember { mutableStateListOf<SavedPage>().apply { addAll(storage.loadBookmarks()) } }
     val history = remember { mutableStateListOf<HistoryEntry>().apply { addAll(storage.loadHistory()) } }
     val activeTab = tabs.firstOrNull { it.id == activeId } ?: tabs.first()
@@ -492,8 +492,43 @@ fun BrowserScreen() {
         AlertDialog(
             onDismissRequest = { showMenu = false },
             title = { Text("Dbrowser") },
-            text = { Text("Версия 1.0.0\nЗащищённые HTTPS-переходы · WebView") },
-            confirmButton = { TextButton(onClick = { showMenu = false }) { Text("Закрыть") } }
+            text = { Text("Настройки браузера") },
+            confirmButton = {
+                TextButton(onClick = { showMenu = false; showSettings = true }) { Text("Настройки") }
+            },
+            dismissButton = {
+                TextButton(onClick = { showMenu = false }) { Text("Закрыть") }
+            }
+        )
+    }
+
+    if (showSettings) {
+        AlertDialog(
+            onDismissRequest = { showSettings = false },
+            title = { Text("Поисковая система") },
+            text = {
+                Column {
+                    listOf(
+                        "Google" to UrlResolver.GOOGLE,
+                        "Bing" to UrlResolver.BING,
+                        "DuckDuckGo" to UrlResolver.DUCKDUCKGO
+                    ).forEach { (name, template) ->
+                        TextButton(
+                            onClick = {
+                                searchEngine = template
+                                storage.saveSearchEngine(template)
+                                showSettings = false
+                            },
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text(if (searchEngine == template) "✓  $name" else name)
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showSettings = false }) { Text("Готово") }
+            }
         )
     }
 }
