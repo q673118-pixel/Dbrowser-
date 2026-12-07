@@ -3,6 +3,7 @@ package com.dbrowser.app.ui
 import android.annotation.SuppressLint
 import android.app.DownloadManager
 import android.content.Context
+import android.content.Intent
 import android.net.Uri
 import android.os.Environment
 import android.graphics.Bitmap
@@ -46,6 +47,7 @@ import androidx.compose.material.icons.filled.BookmarkBorder
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.History
+import androidx.compose.material.icons.filled.FileDownload
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Public
@@ -92,9 +94,12 @@ import com.dbrowser.app.data.HistoryEntry
 import com.dbrowser.app.data.SavedPage
 import com.dbrowser.app.privacy.PrivateBrowsing
 import java.util.concurrent.atomic.AtomicLong
+import kotlinx.coroutines.delay
 
 private const val HOME_URL = "about:blank"
 private val tabIds = AtomicLong(1)
+
+private data class BrowserDownload(val id: Long, val title: String, val status: String, val progress: Int?)
 
 private class BrowserTab(val isPrivate: Boolean = false) {
     val id = tabIds.getAndIncrement()
@@ -131,6 +136,8 @@ fun BrowserScreen(onThemeModeChange: (String) -> Unit) {
     var showSettings by remember { mutableStateOf(false) }
     var showBookmarks by remember { mutableStateOf(false) }
     var showHistory by remember { mutableStateOf(false) }
+    var showDownloads by remember { mutableStateOf(false) }
+    val downloads = remember { mutableStateListOf<BrowserDownload>() }
     var searchEngine by remember { mutableStateOf(storage.loadSearchEngine()) }
     var themeMode by remember { mutableStateOf(storage.loadThemeMode()) }
     val bookmarks = remember { mutableStateListOf<SavedPage>().apply { addAll(storage.loadBookmarks()) } }
@@ -261,6 +268,41 @@ fun BrowserScreen(onThemeModeChange: (String) -> Unit) {
         address = ""
     }
 
+    fun refreshDownloads() {
+        val manager = context.getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
+        val cursor = manager.query(DownloadManager.Query())
+        val items = mutableListOf<BrowserDownload>()
+        cursor?.use { result ->
+            val idColumn = result.getColumnIndexOrThrow(DownloadManager.COLUMN_ID)
+            val titleColumn = result.getColumnIndexOrThrow(DownloadManager.COLUMN_TITLE)
+            val statusColumn = result.getColumnIndexOrThrow(DownloadManager.COLUMN_STATUS)
+            val totalColumn = result.getColumnIndexOrThrow(DownloadManager.COLUMN_TOTAL_SIZE_BYTES)
+            val downloadedColumn = result.getColumnIndexOrThrow(DownloadManager.COLUMN_BYTES_DOWNLOADED_SO_FAR)
+            while (result.moveToNext()) {
+                val statusCode = result.getInt(statusColumn)
+                val statusLabel = when (statusCode) {
+                    DownloadManager.STATUS_PENDING -> "В очереди"
+                    DownloadManager.STATUS_RUNNING -> "Загружается"
+                    DownloadManager.STATUS_PAUSED -> "Приостановлено"
+                    DownloadManager.STATUS_SUCCESSFUL -> "Готово"
+                    DownloadManager.STATUS_FAILED -> "Ошибка"
+                    else -> "Неизвестно"
+                }
+                val total = result.getLong(totalColumn)
+                val downloaded = result.getLong(downloadedColumn)
+                val progress = if (total > 0L) ((downloaded * 100L) / total).toInt() else null
+                items += BrowserDownload(
+                    result.getLong(idColumn),
+                    result.getString(titleColumn) ?: "Файл",
+                    statusLabel,
+                    progress
+                )
+            }
+        }
+        downloads.clear()
+        downloads.addAll(items)
+    }
+
     BackHandler(enabled = activeTab.canGoBack || activeTab.url != HOME_URL) {
         val view = webViews[activeTab.id]
         if (view?.canGoBack() == true) {
@@ -275,6 +317,15 @@ fun BrowserScreen(onThemeModeChange: (String) -> Unit) {
 
     LaunchedEffect(activeTab.id, activeTab.url) {
         address = if (activeTab.url == HOME_URL) "" else activeTab.url
+    }
+
+    LaunchedEffect(showDownloads) {
+        if (showDownloads) {
+            while (true) {
+                refreshDownloads()
+                delay(1200)
+            }
+        }
     }
 
     LaunchedEffect(tabs.size, activeTab.url, activeTab.title) {
@@ -318,6 +369,9 @@ fun BrowserScreen(onThemeModeChange: (String) -> Unit) {
                 }
                 IconButton(onClick = { showBookmarks = true }) {
                     Icon(Icons.Default.BookmarkBorder, contentDescription = "Закладки")
+                }
+                IconButton(onClick = { showDownloads = true }) {
+                    Icon(Icons.Default.FileDownload, contentDescription = "Загрузки")
                 }
                 IconButton(onClick = { showMenu = true }) {
                     Icon(Icons.Default.MoreVert, contentDescription = "Меню")
@@ -577,6 +631,63 @@ fun BrowserScreen(onThemeModeChange: (String) -> Unit) {
         )
     }
 
+
+    if (showDownloads) {
+        AlertDialog(
+            onDismissRequest = { showDownloads = false },
+            title = { Text("Загрузки") },
+            text = {
+                if (downloads.isEmpty()) {
+                    Text("Загрузок пока нет.")
+                } else {
+                    LazyColumn {
+                        items(downloads, key = { it.id }) { download ->
+                            Column(Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
+                                Text(download.title, maxLines = 2, fontWeight = FontWeight.Medium)
+                                Text(
+                                    download.progress?.let { "\${download.status} · \$it%" } ?: download.status,
+                                    fontSize = 12.sp,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                                Row {
+                                    TextButton(onClick = {
+                                        val manager = context.getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
+                                        val uri = manager.getUriForDownloadedFile(download.id)
+                                        if (uri != null) {
+                                            val mime = manager.getMimeTypeForDownloadedFile(download.id) ?: "*/*"
+                                            try {
+                                                context.startActivity(
+                                                    Intent(Intent.ACTION_VIEW).setDataAndType(uri, mime)
+                                                        .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                                                )
+                                            } catch (_: Exception) {
+                                                Toast.makeText(context, "Нет приложения для открытия файла", Toast.LENGTH_SHORT).show()
+                                            }
+                                        } else {
+                                            Toast.makeText(context, "Файл ещё не готов", Toast.LENGTH_SHORT).show()
+                                        }
+                                    }, enabled = download.status == "Готово") { Text("Открыть") }
+                                    TextButton(onClick = {
+                                        val manager = context.getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
+                                        manager.remove(download.id)
+                                        refreshDownloads()
+                                    }) { Text("Удалить") }
+                                }
+                            }
+                            Divider(color = MaterialTheme.colorScheme.outline.copy(alpha = .2f))
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { refreshDownloads() }) { Text("Обновить") }
+            },
+            dismissButton = {
+                TextButton(onClick = { showDownloads = false }) { Text("Закрыть") }
+            }
+        )
+    }
+
     if (showSettings) {
         AlertDialog(
             onDismissRequest = { showSettings = false },
@@ -593,7 +704,6 @@ fun BrowserScreen(onThemeModeChange: (String) -> Unit) {
                             onClick = {
                                 searchEngine = template
                                 storage.saveSearchEngine(template)
-                                showSettings = false
                             },
                             modifier = Modifier.fillMaxWidth()
                         ) {
