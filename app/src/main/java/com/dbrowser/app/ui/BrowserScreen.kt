@@ -179,6 +179,7 @@ fun BrowserScreen(onThemeModeChange: (String) -> Unit) {
         }
         pendingSitePermission = null
         pendingPermissionOrigin = ""
+        pendingPermissionIsPrivate = false
         pendingPermissionResources = emptyArray()
         showSitePermission = false
     }
@@ -476,102 +477,7 @@ fun BrowserScreen(onThemeModeChange: (String) -> Unit) {
     }
 
     LaunchedEffect(showDownloads) {
-    
-
-    if (showSitePermission) {
-        val resourceLabels = buildList {
-            if (PermissionRequest.RESOURCE_VIDEO_CAPTURE in pendingPermissionResources) add("камера")
-            if (PermissionRequest.RESOURCE_AUDIO_CAPTURE in pendingPermissionResources) add("микрофон")
-        }.joinToString(" и ")
-        AlertDialog(
-            onDismissRequest = {
-                pendingSitePermission?.let { request -> runCatching { request.deny() } }
-                pendingSitePermission = null
-                pendingPermissionOrigin = ""
-                pendingPermissionIsPrivate = false
-                pendingPermissionResources = emptyArray()
-                showSitePermission = false
-            },
-            title = { Text("Запрос разрешения сайта") },
-            text = {
-                Text("$pendingPermissionOrigin запрашивает доступ: $resourceLabels. Android отдельно запросит системное разрешение.")
-            },
-            confirmButton = {
-                TextButton(onClick = {
-                    if (pendingSitePermission == null) {
-                        showSitePermission = false
-                    } else {
-                        if (!pendingPermissionIsPrivate) {
-                            pendingPermissionResources.forEach {
-                                storage.saveSitePermissionDecision(pendingPermissionOrigin, it, true)
-                            }
-                        }
-                        requestSiteRuntimePermissions()
-                    }
-                }) { Text("Разрешить") }
-            },
-            dismissButton = {
-                TextButton(onClick = {
-                    if (!pendingPermissionIsPrivate) {
-                        pendingPermissionResources.forEach {
-                            storage.saveSitePermissionDecision(pendingPermissionOrigin, it, false)
-                        }
-                    }
-                    pendingSitePermission?.let { request -> runCatching { request.deny() } }
-                    pendingSitePermission = null
-                    pendingPermissionOrigin = ""
-                    pendingPermissionIsPrivate = false
-                    pendingPermissionResources = emptyArray()
-                    showSitePermission = false
-                }) { Text("Запретить") }
-            }
-        )
-    }
-
-    if (showFind) {
-        AlertDialog(
-            onDismissRequest = {
-                webViews[activeTab.id]?.clearMatches()
-                showFind = false
-            },
-            title = { Text("Найти на странице") },
-            text = {
-                BasicTextField(
-                    value = findQuery,
-                    onValueChange = {
-                        findQuery = it
-                        if (it.isNotEmpty()) webViews[activeTab.id]?.findAllAsync(it)
-                        else webViews[activeTab.id]?.clearMatches()
-                    },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
-                    textStyle = TextStyle(color = MaterialTheme.colorScheme.onSurface, fontSize = 16.sp),
-                    decorationBox = { inner ->
-                        if (findQuery.isEmpty()) Text("Введите текст", color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        inner()
-                    }
-                )
-            },
-            confirmButton = {
-                TextButton(onClick = { webViews[activeTab.id]?.findNext(true) }, enabled = findQuery.isNotEmpty()) {
-                    Text("Далее")
-                }
-            },
-            dismissButton = {
-                Row {
-                    TextButton(onClick = { webViews[activeTab.id]?.findNext(false) }, enabled = findQuery.isNotEmpty()) {
-                        Text("Назад")
-                    }
-                    TextButton(onClick = {
-                        webViews[activeTab.id]?.clearMatches()
-                        showFind = false
-                    }) { Text("Готово") }
-                }
-            }
-        )
-    }
-
-    if (showDownloads) {
+        if (showDownloads) {
             while (true) {
                 refreshDownloads()
                 delay(1200)
@@ -938,6 +844,100 @@ fun BrowserScreen(onThemeModeChange: (String) -> Unit) {
             },
             dismissButton = {
                 TextButton(onClick = { showMenu = false }) { Text("Закрыть") }
+            }
+        )
+    }
+
+
+    if (showSitePermission) {
+        val resourceLabels = buildList {
+            if (PermissionRequest.RESOURCE_VIDEO_CAPTURE in pendingPermissionResources) add("камера")
+            if (PermissionRequest.RESOURCE_AUDIO_CAPTURE in pendingPermissionResources) add("микрофон")
+        }.joinToString(" и ")
+        AlertDialog(
+            onDismissRequest = {
+                pendingSitePermission?.let { request -> runCatching { request.deny() } }
+                pendingSitePermission = null
+                pendingPermissionOrigin = ""
+                pendingPermissionIsPrivate = false
+                pendingPermissionResources = emptyArray()
+                showSitePermission = false
+            },
+            title = { Text("Запрос разрешения сайта") },
+            text = {
+                Text("$pendingPermissionOrigin запрашивает доступ: $resourceLabels. Android отдельно запросит системное разрешение.")
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    if (pendingSitePermission == null) {
+                        showSitePermission = false
+                    } else {
+                        if (!pendingPermissionIsPrivate) {
+                            pendingPermissionResources.forEach {
+                                storage.saveSitePermissionDecision(pendingPermissionOrigin, it, true)
+                            }
+                        }
+                        requestSiteRuntimePermissions()
+                    }
+                }) { Text("Разрешить") }
+            },
+            dismissButton = {
+                TextButton(onClick = {
+                    if (!pendingPermissionIsPrivate) {
+                        pendingPermissionResources.forEach {
+                            storage.saveSitePermissionDecision(pendingPermissionOrigin, it, false)
+                        }
+                    }
+                    pendingSitePermission?.let { request -> runCatching { request.deny() } }
+                    pendingSitePermission = null
+                    pendingPermissionOrigin = ""
+                    pendingPermissionIsPrivate = false
+                    pendingPermissionResources = emptyArray()
+                    showSitePermission = false
+                }) { Text("Запретить") }
+            }
+        )
+    }
+
+    if (showFind) {
+        AlertDialog(
+            onDismissRequest = {
+                webViews[activeTab.id]?.clearMatches()
+                showFind = false
+            },
+            title = { Text("Найти на странице") },
+            text = {
+                BasicTextField(
+                    value = findQuery,
+                    onValueChange = {
+                        findQuery = it
+                        if (it.isNotEmpty()) webViews[activeTab.id]?.findAllAsync(it)
+                        else webViews[activeTab.id]?.clearMatches()
+                    },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
+                    textStyle = TextStyle(color = MaterialTheme.colorScheme.onSurface, fontSize = 16.sp),
+                    decorationBox = { inner ->
+                        if (findQuery.isEmpty()) Text("Введите текст", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        inner()
+                    }
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = { webViews[activeTab.id]?.findNext(true) }, enabled = findQuery.isNotEmpty()) {
+                    Text("Далее")
+                }
+            },
+            dismissButton = {
+                Row {
+                    TextButton(onClick = { webViews[activeTab.id]?.findNext(false) }, enabled = findQuery.isNotEmpty()) {
+                        Text("Назад")
+                    }
+                    TextButton(onClick = {
+                        webViews[activeTab.id]?.clearMatches()
+                        showFind = false
+                    }) { Text("Готово") }
+                }
             }
         )
     }
