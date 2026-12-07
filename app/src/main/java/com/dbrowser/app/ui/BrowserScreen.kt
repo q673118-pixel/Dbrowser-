@@ -108,7 +108,7 @@ private class BrowserTab(val isPrivate: Boolean = false) {
 
 @SuppressLint("SetJavaScriptEnabled")
 @Composable
-fun BrowserScreen() {
+fun BrowserScreen(onThemeModeChange: (String) -> Unit) {
     val context = LocalContext.current
     val keyboard = LocalSoftwareKeyboardController.current
     val storage = remember { BrowserStorage(context) }
@@ -132,6 +132,7 @@ fun BrowserScreen() {
     var showBookmarks by remember { mutableStateOf(false) }
     var showHistory by remember { mutableStateOf(false) }
     var searchEngine by remember { mutableStateOf(storage.loadSearchEngine()) }
+    var themeMode by remember { mutableStateOf(storage.loadThemeMode()) }
     val bookmarks = remember { mutableStateListOf<SavedPage>().apply { addAll(storage.loadBookmarks()) } }
     val history = remember { mutableStateListOf<HistoryEntry>().apply { addAll(storage.loadHistory()) } }
     val activeTab = tabs.firstOrNull { it.id == activeId } ?: tabs.first()
@@ -579,9 +580,10 @@ fun BrowserScreen() {
     if (showSettings) {
         AlertDialog(
             onDismissRequest = { showSettings = false },
-            title = { Text("Поисковая система") },
+            title = { Text("Настройки") },
             text = {
                 Column {
+                    Text("Поисковая система", fontWeight = FontWeight.SemiBold)
                     listOf(
                         "Google" to UrlResolver.GOOGLE,
                         "Bing" to UrlResolver.BING,
@@ -598,6 +600,19 @@ fun BrowserScreen() {
                             Text(if (searchEngine == template) "✓  $name" else name)
                         }
                     }
+                    Spacer(Modifier.height(12.dp))
+                    Text("Тема оформления", fontWeight = FontWeight.SemiBold)
+                    listOf("system" to "Как в системе", "light" to "Светлая", "dark" to "Тёмная")
+                        .forEach { (mode, label) ->
+                            TextButton(
+                                onClick = {
+                                    themeMode = mode
+                                    storage.saveThemeMode(mode)
+                                    onThemeModeChange(mode)
+                                },
+                                modifier = Modifier.fillMaxWidth()
+                            ) { Text(if (themeMode == mode) "✓  $label" else label) }
+                        }
                 }
             },
             confirmButton = {
