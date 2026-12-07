@@ -1,9 +1,11 @@
 package com.dbrowser.app.ui
 
+import android.Manifest
 import android.annotation.SuppressLint
 import android.app.DownloadManager
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Environment
 import android.os.Bundle
@@ -13,9 +15,13 @@ import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import android.webkit.PermissionRequest
 import android.webkit.URLUtil
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.content.ContextCompat
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -146,6 +152,10 @@ fun BrowserScreen(onThemeModeChange: (String) -> Unit) {
     var showHistory by remember { mutableStateOf(false) }
     var showDownloads by remember { mutableStateOf(false) }
     var privateReady by remember { mutableStateOf(false) }
+    var showSitePermission by remember { mutableStateOf(false) }
+    var pendingSitePermission by remember { mutableStateOf<PermissionRequest?>(null) }
+    var pendingPermissionOrigin by remember { mutableStateOf("") }
+    var pendingPermissionResources by remember { mutableStateOf(emptyArray<String>()) }
     val downloads = remember { mutableStateListOf<BrowserDownload>() }
     var searchEngine by remember { mutableStateOf(storage.loadSearchEngine()) }
     var themeMode by remember { mutableStateOf(storage.loadThemeMode()) }
@@ -154,6 +164,45 @@ fun BrowserScreen(onThemeModeChange: (String) -> Unit) {
     val activeTab = tabs.firstOrNull { it.id == activeId } ?: tabs.first()
 
     val webViews = remember { mutableMapOf<Long, WebView>() }
+
+    val sitePermissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestMultiplePermissions()
+    ) { grants ->
+        val request = pendingSitePermission
+        if (request != null) {
+            if (grants.isNotEmpty() && grants.values.all { it }) {
+                runCatching { request.grant(pendingPermissionResources) }
+            } else {
+                runCatching { request.deny() }
+            }
+        }
+        pendingSitePermission = null
+        pendingPermissionOrigin = ""
+        pendingPermissionResources = emptyArray()
+        showSitePermission = false
+    }
+
+    fun requestSiteRuntimePermissions() {
+        val resources = pendingPermissionResources
+        val required = buildList {
+            if (PermissionRequest.RESOURCE_VIDEO_CAPTURE in resources) add(Manifest.permission.CAMERA)
+            if (PermissionRequest.RESOURCE_AUDIO_CAPTURE in resources) add(Manifest.permission.RECORD_AUDIO)
+        }
+        val missing = required.filter {
+            ContextCompat.checkSelfPermission(context, it) != PackageManager.PERMISSION_GRANTED
+        }
+        if (missing.isEmpty()) {
+            pendingSitePermission?.let { request ->
+                runCatching { request.grant(resources) }
+            }
+            pendingSitePermission = null
+            pendingPermissionOrigin = ""
+            pendingPermissionResources = emptyArray()
+            showSitePermission = false
+        } else {
+            sitePermissionLauncher.launch(missing.toTypedArray())
+        }
+    }
 
     fun webViewFor(tab: BrowserTab): WebView {
         return webViews.getOrPut(tab.id) {
@@ -256,6 +305,43 @@ fun BrowserScreen(onThemeModeChange: (String) -> Unit) {
                     }
                 }
                 webChromeClient = object : WebChromeClient() {
+                    override fun onPermissionRequest(request: PermissionRequest) {
+                        val requested = request.resources
+                        val supported = requested.filter {
+                            it == PermissionRequest.RESOURCE_VIDEO_CAPTURE ||
+                                it == PermissionRequest.RESOURCE_AUDIO_CAPTURE
+                        }.toTypedArray()
+                        if (supported.isEmpty() || supported.size != requested.size) {
+                            request.deny()
+                            return
+                        }
+                        val origin = request.origin.toString()
+                        val decisions = if (tab.isPrivate) emptyList() else supported.map {
+                            storage.sitePermissionDecision(origin, it)
+                        }
+                        if (decisions.any { it == false }) {
+                            request.deny()
+                            return
+                        }
+                        pendingSitePermission = request
+                        pendingPermissionOrigin = origin
+                        pendingPermissionResources = supported
+                        if (decisions.isNotEmpty() && decisions.all { it == true }) {
+                            requestSiteRuntimePermissions()
+                        } else {
+                            showSitePermission = true
+                        }
+                    }
+
+                    override fun onPermissionRequestCanceled(request: PermissionRequest) {
+                        if (pendingSitePermission === request) {
+                            pendingSitePermission = null
+                            pendingPermissionOrigin = ""
+                            pendingPermissionResources = emptyArray()
+                            showSitePermission = false
+                        }
+                    }
+
                     override fun onProgressChanged(view: WebView, newProgress: Int) {
                         tab.progress = newProgress
                     }
