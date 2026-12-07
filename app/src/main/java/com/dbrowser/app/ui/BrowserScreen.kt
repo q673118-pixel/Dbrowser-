@@ -90,12 +90,13 @@ import com.dbrowser.app.navigation.UrlResolver
 import com.dbrowser.app.data.BrowserStorage
 import com.dbrowser.app.data.HistoryEntry
 import com.dbrowser.app.data.SavedPage
+import com.dbrowser.app.privacy.PrivateBrowsing
 import java.util.concurrent.atomic.AtomicLong
 
 private const val HOME_URL = "about:blank"
 private val tabIds = AtomicLong(1)
 
-private class BrowserTab {
+private class BrowserTab(val isPrivate: Boolean = false) {
     val id = tabIds.getAndIncrement()
     var url by mutableStateOf(HOME_URL)
     var title by mutableStateOf("Новая вкладка")
@@ -133,6 +134,7 @@ fun BrowserScreen() {
                     ViewGroup.LayoutParams.MATCH_PARENT,
                     ViewGroup.LayoutParams.MATCH_PARENT
                 )
+                if (tab.isPrivate) check(PrivateBrowsing.attach(this))
                 settings.javaScriptEnabled = true
                 settings.domStorageEnabled = true
                 settings.loadsImagesAutomatically = true
@@ -181,10 +183,12 @@ fun BrowserScreen() {
                         tab.progress = 100
                         if (!url.isNullOrBlank()) tab.url = url
                         tab.title = view.title?.takeIf { it.isNotBlank() } ?: tab.url
-                        storage.recordVisit(tab.title, tab.url)
-                        history.removeAll { it.url == tab.url }
-                        history.add(0, HistoryEntry(tab.title, tab.url, System.currentTimeMillis()))
-                        if (history.size > 500) history.removeAt(history.lastIndex)
+                        if (!tab.isPrivate) {
+                            storage.recordVisit(tab.title, tab.url)
+                            history.removeAll { it.url == tab.url }
+                            history.add(0, HistoryEntry(tab.title, tab.url, System.currentTimeMillis()))
+                            if (history.size > 500) history.removeAt(history.lastIndex)
+                        }
                         tab.canGoBack = view.canGoBack()
                         tab.canGoForward = view.canGoForward()
                     }
@@ -210,6 +214,21 @@ fun BrowserScreen() {
         keyboard?.hide()
     }
 
+    fun createTab(privateMode: Boolean = false) {
+        if (privateMode && !PrivateBrowsing.isSupported()) {
+            Toast.makeText(
+                context,
+                "Приватный режим не поддерживается установленным Android System WebView",
+                Toast.LENGTH_LONG
+            ).show()
+            return
+        }
+        val tab = BrowserTab(isPrivate = privateMode)
+        tabs.add(tab)
+        activeId = tab.id
+        address = ""
+    }
+
     BackHandler(enabled = activeTab.canGoBack || activeTab.url != HOME_URL) {
         val view = webViews[activeTab.id]
         if (view?.canGoBack() == true) {
@@ -228,8 +247,10 @@ fun BrowserScreen() {
 
     DisposableEffect(Unit) {
         onDispose {
+            val hadPrivateTabs = tabs.any { it.isPrivate }
             webViews.values.forEach { it.stopLoading(); it.destroy() }
             webViews.clear()
+            if (hadPrivateTabs) PrivateBrowsing.clearSession { }
         }
     }
 
@@ -367,9 +388,7 @@ fun BrowserScreen() {
                     Icon(Icons.Default.Home, contentDescription = "Главная")
                 }
                 IconButton(onClick = {
-                    tabs.add(BrowserTab())
-                    activeId = tabs.last().id
-                    address = ""
+                    createTab()
                 }) {
                     Icon(Icons.Default.Add, contentDescription = "Новая вкладка")
                 }
@@ -400,7 +419,7 @@ fun BrowserScreen() {
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Column(Modifier.weight(1f)) {
-                                Text(tab.title, maxLines = 1, fontWeight = FontWeight.Medium)
+                                Text(if (tab.isPrivate) "Приватная · ${tab.title}" else tab.title, maxLines = 1, fontWeight = FontWeight.Medium)
                                 Text(tab.url.takeIf { it != HOME_URL } ?: "Новая вкладка",
                                     maxLines = 1, fontSize = 12.sp,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -440,7 +459,9 @@ fun BrowserScreen() {
                 TextButton(onClick = {
                     if (activeTab.url.startsWith("http")) {
                         val page = SavedPage(activeTab.title, activeTab.url)
-                        if (bookmarks.none { it.url == page.url }) {
+                        if (activeTab.isPrivate) {
+                            Toast.makeText(context, "В приватном режиме закладки не сохраняются", Toast.LENGTH_SHORT).show()
+                        } else if (bookmarks.none { it.url == page.url }) {
                             storage.saveBookmark(page)
                             bookmarks.add(page)
                         }
@@ -492,7 +513,18 @@ fun BrowserScreen() {
         AlertDialog(
             onDismissRequest = { showMenu = false },
             title = { Text("Dbrowser") },
-            text = { Text("Настройки браузера") },
+            text = {
+                Column {
+                    Text("Настройки браузера")
+                    TextButton(
+                        onClick = {
+                            showMenu = false
+                            createTab(privateMode = true)
+                        },
+                        modifier = Modifier.fillMaxWidth()
+                    ) { Text("Новая приватная вкладка") }
+                }
+            },
             confirmButton = {
                 TextButton(onClick = { showMenu = false; showSettings = true }) { Text("Настройки") }
             },
