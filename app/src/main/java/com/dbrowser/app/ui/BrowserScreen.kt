@@ -180,7 +180,7 @@ fun BrowserScreen(onThemeModeChange: (String) -> Unit) {
                         }
                         val fileName = URLUtil.guessFileName(url, contentDisposition, mimeType)
                         val request = DownloadManager.Request(Uri.parse(url)).apply {
-                            setMimeType(mimeType)
+                            mimeType?.takeIf { it.isNotBlank() }?.let { setMimeType(it) }
                             if (!userAgent.isNullOrBlank()) addRequestHeader("User-Agent", userAgent)
                             setTitle(fileName)
                             setDescription("Загрузка через Dbrowser")
