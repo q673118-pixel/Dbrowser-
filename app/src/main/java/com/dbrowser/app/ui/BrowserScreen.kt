@@ -48,6 +48,7 @@ import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.Public
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Tab
@@ -67,7 +68,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
-import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -108,8 +109,8 @@ private class BrowserTab {
 fun BrowserScreen() {
     val context = LocalContext.current
     val keyboard = LocalSoftwareKeyboardController.current
-    val tabs = remember { mutableStateListOf(BrowserTab().also { }) }
-    var activeId by remember { mutableIntStateOf(tabs.first().id.toInt()) }
+    val tabs = remember { mutableStateListOf(BrowserTab()) }
+    var activeId by remember { mutableLongStateOf(tabs.first().id) }
     var address by remember { mutableStateOf("") }
     var showTabs by remember { mutableStateOf(false) }
     var showMenu by remember { mutableStateOf(false) }
@@ -118,7 +119,7 @@ fun BrowserScreen() {
     val storage = remember { BrowserStorage(context) }
     val bookmarks = remember { mutableStateListOf<SavedPage>().apply { addAll(storage.loadBookmarks()) } }
     val history = remember { mutableStateListOf<HistoryEntry>().apply { addAll(storage.loadHistory()) } }
-    val activeTab = tabs.firstOrNull { it.id.toInt() == activeId } ?: tabs.first()
+    val activeTab = tabs.firstOrNull { it.id == activeId } ?: tabs.first()
 
     val webViews = remember { mutableMapOf<Long, WebView>() }
 
@@ -272,8 +273,21 @@ fun BrowserScreen() {
                     .padding(start = 14.dp, end = 6.dp, top = 5.dp, bottom = 5.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Icon(Icons.Default.Lock, contentDescription = "HTTPS",
-                    tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp))
+                Icon(
+                    imageVector = when {
+                        activeTab.url.startsWith("https://") -> Icons.Default.Lock
+                        activeTab.url.startsWith("http://") -> Icons.Default.Public
+                        else -> Icons.Default.Search
+                    },
+                    contentDescription = when {
+                        activeTab.url.startsWith("https://") -> "Защищённое HTTPS-соединение"
+                        activeTab.url.startsWith("http://") -> "Незащищённое HTTP-соединение"
+                        else -> "Поиск или адрес"
+                    },
+                    tint = if (activeTab.url.startsWith("http://")) MaterialTheme.colorScheme.error
+                        else MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(18.dp)
+                )
                 Spacer(Modifier.width(9.dp))
                 BasicTextField(
                     value = address,
@@ -351,7 +365,7 @@ fun BrowserScreen() {
                 }
                 IconButton(onClick = {
                     tabs.add(BrowserTab())
-                    activeId = tabs.last().id.toInt()
+                    activeId = tabs.last().id
                     address = ""
                 }) {
                     Icon(Icons.Default.Add, contentDescription = "Новая вкладка")
@@ -377,7 +391,7 @@ fun BrowserScreen() {
                     items(tabs, key = { it.id }) { tab ->
                         Row(
                             Modifier.fillMaxWidth().clickable {
-                                activeId = tab.id.toInt()
+                                activeId = tab.id
                                 showTabs = false
                             }.padding(vertical = 10.dp),
                             verticalAlignment = Alignment.CenterVertically
@@ -392,7 +406,7 @@ fun BrowserScreen() {
                                 webViews.remove(tab.id)?.let { it.stopLoading(); it.destroy() }
                                 tabs.remove(tab)
                                 if (tabs.isEmpty()) tabs.add(BrowserTab())
-                                if (activeId == tab.id.toInt()) activeId = tabs.first().id.toInt()
+                                if (activeId == tab.id) activeId = tabs.first().id
                             }) {
                                 Icon(Icons.Default.Close, contentDescription = "Закрыть вкладку")
                             }
