@@ -57,6 +57,12 @@ class BrowserStorage(context: Context) {
         prefs.edit().putString("open_tabs", next.toString()).apply()
     }
 
+    fun loadThemeMode(): String = prefs.getString("theme_mode", "system") ?: "system"
+
+    fun saveThemeMode(mode: String) {
+        prefs.edit().putString("theme_mode", mode).apply()
+    }
+
     fun loadSearchEngine(): String = prefs.getString("search_engine", "https://www.google.com/search?q=")
         ?: "https://www.google.com/search?q="
 
