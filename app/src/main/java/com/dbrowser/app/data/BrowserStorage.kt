@@ -63,6 +63,12 @@ class BrowserStorage(context: Context) {
         prefs.edit().putString("theme_mode", mode).apply()
     }
 
+    fun loadActiveTabUrl(): String = prefs.getString("active_tab_url", "") ?: ""
+
+    fun saveActiveTabUrl(url: String) {
+        prefs.edit().putString("active_tab_url", url).apply()
+    }
+
     fun loadSearchEngine(): String = prefs.getString("search_engine", "https://www.google.com/search?q=")
         ?: "https://www.google.com/search?q="
 
