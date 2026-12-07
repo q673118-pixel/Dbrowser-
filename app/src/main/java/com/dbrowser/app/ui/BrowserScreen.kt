@@ -3,12 +3,14 @@ package com.dbrowser.app.ui
 import android.Manifest
 import android.annotation.SuppressLint
 import android.app.DownloadManager
+import android.app.ActivityManager
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Environment
 import android.os.Bundle
+import android.os.Build
 import android.graphics.Bitmap
 import android.view.ViewGroup
 import android.webkit.WebChromeClient
@@ -103,6 +105,9 @@ import com.dbrowser.app.data.BrowserStorage
 import com.dbrowser.app.data.HistoryEntry
 import com.dbrowser.app.data.SavedPage
 import com.dbrowser.app.privacy.PrivateBrowsing
+import com.dbrowser.app.ui.glass.browserGlass
+import com.rentalx.playa.ui.components.backdrop.backdrops.layerBackdrop
+import com.rentalx.playa.ui.components.backdrop.backdrops.rememberLayerBackdrop
 import java.util.concurrent.atomic.AtomicLong
 import kotlinx.coroutines.delay
 
@@ -167,11 +172,18 @@ fun BrowserScreen(onThemeModeChange: (String) -> Unit) {
     val downloads = remember { mutableStateListOf<BrowserDownload>() }
     var searchEngine by remember { mutableStateOf(storage.loadSearchEngine()) }
     var themeMode by remember { mutableStateOf(storage.loadThemeMode()) }
+    var uiStyle by remember { mutableStateOf(storage.loadUiStyle()) }
     val bookmarks = remember { mutableStateListOf<SavedPage>().apply { addAll(storage.loadBookmarks()) } }
     val history = remember { mutableStateListOf<HistoryEntry>().apply { addAll(storage.loadHistory()) } }
     val activeTab = tabs.firstOrNull { it.id == activeId } ?: tabs.first()
 
     val webViews = remember { mutableMapOf<Long, WebView>() }
+    val pageBackdrop = rememberLayerBackdrop()
+    val isLowRamDevice = remember {
+        (context.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager).isLowRamDevice
+    }
+    val glassEnabled = uiStyle == "liquid_glass" && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
+    val glassScale = if (isLowRamDevice) 0.22f else 0.33f
 
     val sitePermissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions()
@@ -530,6 +542,10 @@ fun BrowserScreen(onThemeModeChange: (String) -> Unit) {
         }
     }
 
+    LaunchedEffect(glassEnabled) {
+        pageBackdrop.paused = !glassEnabled
+    }
+
     LaunchedEffect(Unit) {
         if (PrivateBrowsing.isSupported()) {
             PrivateBrowsing.clearSession { privateReady = true }
@@ -595,7 +611,16 @@ fun BrowserScreen(onThemeModeChange: (String) -> Unit) {
             Row(
                 Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 10.dp),
+                    .padding(horizontal = 16.dp, vertical = 10.dp)
+                    .browserGlass(
+                        backdrop = pageBackdrop,
+                        enabled = glassEnabled,
+                        shape = RoundedCornerShape(24.dp),
+                        tint = MaterialTheme.colorScheme.surface,
+                        outline = MaterialTheme.colorScheme.outline.copy(alpha = 0.22f),
+                        backdropScale = glassScale
+                    )
+                    .padding(horizontal = 12.dp, vertical = 3.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Column(Modifier.weight(1f)) {
@@ -672,27 +697,33 @@ fun BrowserScreen(onThemeModeChange: (String) -> Unit) {
                 )
             }
 
-            if (activeTab.url == HOME_URL) {
-                HomeContent(
-                    onSearch = { navigate(it) },
-                    onQuickOpen = { navigate(it) },
-                    modifier = Modifier.weight(1f)
+            Box(
+                Modifier.weight(1f).fillMaxWidth().then(
+                    if (glassEnabled) Modifier.layerBackdrop(pageBackdrop) else Modifier
                 )
-            } else {
-                key(activeTab.id) {
-                    AndroidView(
-                        factory = {
-                            webViewFor(activeTab).also { view ->
-                                activeTab.lastAccessedAt = System.currentTimeMillis()
-                                if (activeTab.savedWebViewState == null && activeTab.url != HOME_URL && view.url != activeTab.url) {
-                                    view.loadUrl(activeTab.url)
-                                }
-                                trimWebViews()
-                            }
-                        },
-                        modifier = Modifier.weight(1f).fillMaxWidth(),
-                        update = { }
+            ) {
+                if (activeTab.url == HOME_URL) {
+                    HomeContent(
+                        onSearch = { navigate(it) },
+                        onQuickOpen = { navigate(it) },
+                        modifier = Modifier.fillMaxSize()
                     )
+                } else {
+                    key(activeTab.id) {
+                        AndroidView(
+                            factory = {
+                                webViewFor(activeTab).also { view ->
+                                    activeTab.lastAccessedAt = System.currentTimeMillis()
+                                    if (activeTab.savedWebViewState == null && activeTab.url != HOME_URL && view.url != activeTab.url) {
+                                        view.loadUrl(activeTab.url)
+                                    }
+                                    trimWebViews()
+                                }
+                            },
+                            modifier = Modifier.fillMaxSize(),
+                            update = { }
+                        )
+                    }
                 }
             }
 
@@ -700,8 +731,14 @@ fun BrowserScreen(onThemeModeChange: (String) -> Unit) {
                 Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 18.dp, vertical = 9.dp)
-                    .clip(RoundedCornerShape(28.dp))
-                    .background(MaterialTheme.colorScheme.surface)
+                    .browserGlass(
+                        backdrop = pageBackdrop,
+                        enabled = glassEnabled,
+                        shape = RoundedCornerShape(28.dp),
+                        tint = MaterialTheme.colorScheme.surface,
+                        outline = MaterialTheme.colorScheme.outline.copy(alpha = 0.22f),
+                        backdropScale = glassScale
+                    )
                     .padding(horizontal = 7.dp, vertical = 5.dp),
                 horizontalArrangement = Arrangement.SpaceAround,
                 verticalAlignment = Alignment.CenterVertically
@@ -1131,6 +1168,22 @@ fun BrowserScreen(onThemeModeChange: (String) -> Unit) {
                             Text(if (searchEngine == template) "✓  $name" else name)
                         }
                     }
+                    Spacer(Modifier.height(12.dp))
+                    Text("Стиль поверхности", fontWeight = FontWeight.SemiBold)
+                    listOf("material_you" to "Material You", "liquid_glass" to "Liquid Glass")
+                        .forEach { (style, label) ->
+                            TextButton(
+                                onClick = {
+                                    if (style == "liquid_glass" && Build.VERSION.SDK_INT < Build.VERSION_CODES.S) {
+                                        Toast.makeText(context, "Liquid Glass требует Android 12 или новее", Toast.LENGTH_SHORT).show()
+                                    } else {
+                                        uiStyle = style
+                                        storage.saveUiStyle(style)
+                                    }
+                                },
+                                modifier = Modifier.fillMaxWidth()
+                            ) { Text(if (uiStyle == style) "✓  $label" else label) }
+                        }
                     Spacer(Modifier.height(12.dp))
                     Text("Тема оформления", fontWeight = FontWeight.SemiBold)
                     listOf("system" to "Как в системе", "light" to "Светлая", "dark" to "Тёмная")
