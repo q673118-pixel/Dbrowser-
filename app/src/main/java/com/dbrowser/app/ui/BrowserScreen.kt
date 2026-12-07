@@ -155,6 +155,7 @@ fun BrowserScreen(onThemeModeChange: (String) -> Unit) {
     var showSitePermission by remember { mutableStateOf(false) }
     var pendingSitePermission by remember { mutableStateOf<PermissionRequest?>(null) }
     var pendingPermissionOrigin by remember { mutableStateOf("") }
+    var pendingPermissionIsPrivate by remember { mutableStateOf(false) }
     var pendingPermissionResources by remember { mutableStateOf(emptyArray<String>()) }
     val downloads = remember { mutableStateListOf<BrowserDownload>() }
     var searchEngine by remember { mutableStateOf(storage.loadSearchEngine()) }
@@ -197,6 +198,7 @@ fun BrowserScreen(onThemeModeChange: (String) -> Unit) {
             }
             pendingSitePermission = null
             pendingPermissionOrigin = ""
+            pendingPermissionIsPrivate = false
             pendingPermissionResources = emptyArray()
             showSitePermission = false
         } else {
@@ -325,6 +327,7 @@ fun BrowserScreen(onThemeModeChange: (String) -> Unit) {
                         }
                         pendingSitePermission = request
                         pendingPermissionOrigin = origin
+                        pendingPermissionIsPrivate = tab.isPrivate
                         pendingPermissionResources = supported
                         if (decisions.isNotEmpty() && decisions.all { it == true }) {
                             requestSiteRuntimePermissions()
@@ -337,6 +340,7 @@ fun BrowserScreen(onThemeModeChange: (String) -> Unit) {
                         if (pendingSitePermission === request) {
                             pendingSitePermission = null
                             pendingPermissionOrigin = ""
+                            pendingPermissionIsPrivate = false
                             pendingPermissionResources = emptyArray()
                             showSitePermission = false
                         }
@@ -473,6 +477,57 @@ fun BrowserScreen(onThemeModeChange: (String) -> Unit) {
 
     LaunchedEffect(showDownloads) {
     
+
+    if (showSitePermission) {
+        val resourceLabels = buildList {
+            if (PermissionRequest.RESOURCE_VIDEO_CAPTURE in pendingPermissionResources) add("камера")
+            if (PermissionRequest.RESOURCE_AUDIO_CAPTURE in pendingPermissionResources) add("микрофон")
+        }.joinToString(" и ")
+        AlertDialog(
+            onDismissRequest = {
+                pendingSitePermission?.let { request -> runCatching { request.deny() } }
+                pendingSitePermission = null
+                pendingPermissionOrigin = ""
+                pendingPermissionIsPrivate = false
+                pendingPermissionResources = emptyArray()
+                showSitePermission = false
+            },
+            title = { Text("Запрос разрешения сайта") },
+            text = {
+                Text("$pendingPermissionOrigin запрашивает доступ: $resourceLabels. Android отдельно запросит системное разрешение.")
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    if (pendingSitePermission == null) {
+                        showSitePermission = false
+                    } else {
+                        if (!pendingPermissionIsPrivate) {
+                            pendingPermissionResources.forEach {
+                                storage.saveSitePermissionDecision(pendingPermissionOrigin, it, true)
+                            }
+                        }
+                        requestSiteRuntimePermissions()
+                    }
+                }) { Text("Разрешить") }
+            },
+            dismissButton = {
+                TextButton(onClick = {
+                    if (!pendingPermissionIsPrivate) {
+                        pendingPermissionResources.forEach {
+                            storage.saveSitePermissionDecision(pendingPermissionOrigin, it, false)
+                        }
+                    }
+                    pendingSitePermission?.let { request -> runCatching { request.deny() } }
+                    pendingSitePermission = null
+                    pendingPermissionOrigin = ""
+                    pendingPermissionIsPrivate = false
+                    pendingPermissionResources = emptyArray()
+                    showSitePermission = false
+                }) { Text("Запретить") }
+            }
+        )
+    }
+
     if (showFind) {
         AlertDialog(
             onDismissRequest = {
@@ -534,6 +589,7 @@ fun BrowserScreen(onThemeModeChange: (String) -> Unit) {
 
     DisposableEffect(Unit) {
         onDispose {
+            pendingSitePermission?.let { request -> runCatching { request.deny() } }
             val hadPrivateTabs = tabs.any { it.isPrivate }
             webViews.values.forEach { it.stopLoading(); it.destroy() }
             webViews.clear()
