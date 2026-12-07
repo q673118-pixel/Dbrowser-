@@ -26,10 +26,13 @@ object UrlResolver {
             return if (isValidWebUrl(value)) value else search(searchEngine, value)
         }
 
-        if (domainPattern.matches(value) || localhostPattern.matches(value) ||
-            (ipv4Pattern.matches(value) && isValidIpv4(value.substringBefore('/').substringBefore(':')))
-        ) {
-            return "https://$value"
+        val looksLikeAddress = domainPattern.matches(value) || localhostPattern.matches(value) ||
+            (ipv4Pattern.matches(value) && isValidIpv4(
+                value.substringBefore(':').substringBefore('/').substringBefore('?').substringBefore('#')
+            ))
+        if (looksLikeAddress) {
+            val candidate = "https://$value"
+            if (isValidWebUrl(candidate)) return candidate
         }
 
         return search(searchEngine, value)
@@ -46,10 +49,13 @@ object UrlResolver {
         false
     }
 
-    private fun isValidIpv4(host: String): Boolean =
-        host.split('.').size == 4 && host.split('.').all {
-            it.toIntOrNull() in 0..255
+    private fun isValidIpv4(host: String): Boolean {
+        val octets = host.split('.')
+        return octets.size == 4 && octets.all { part ->
+            val value = part.toIntOrNull()
+            value != null && value in 0..255
         }
+    }
 
     private fun search(template: String, query: String): String {
         val safeTemplate = if (template in setOf(GOOGLE, BING, DUCKDUCKGO)) template else GOOGLE
